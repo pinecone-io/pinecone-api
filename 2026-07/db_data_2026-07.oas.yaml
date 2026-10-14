@@ -455,7 +455,9 @@ paths:
       summary: Fetch records
       description: |-
         Look up and return records by ID from a single namespace. The returned records include the vector data and/or metadata.
+
         For on-demand indexes, since vector values are retrieved from object storage, fetch operations may have increased latency. If you only need metadata or IDs, consider using the query operation with `includeValues` set to `false` instead.
+
         For guidance and examples, see [Fetch data](https://docs.pinecone.io/guides/manage-data/fetch-data).
       operationId: fetchVectors
       parameters:
@@ -526,6 +528,7 @@ paths:
       summary: Fetch records by metadata
       description: |-
         Look up and return records by metadata from a single namespace. The returned records include the vector data and metadata.
+
         For guidance and examples, see [Fetch data](https://docs.pinecone.io/guides/manage-data/fetch-data).
       operationId: fetch_vectors_by_metadata
       parameters:
@@ -684,8 +687,10 @@ paths:
       - Vector Operations
       summary: Update a record
       description: |-
-        Update records by ID or by metadata in a namespace. Updating by ID changes the vector and/or metadata of a single record. Updating by metadata changes metadata across multiple records using a metadata filter.
+        Update records in a namespace, either by ID or with a metadata filter. By ID, you can change a single record's vector values, its metadata, or both. A filter updates metadata only, and applies to every record that matches.
+
         If a vector value is included, it will overwrite the previous value. If `set_metadata` is included, only the specified metadata fields are modified, and if a specified metadata field does not exist, it is added.
+
         For guidance and examples, see [Update data](https://docs.pinecone.io/guides/manage-data/update-data).
       operationId: updateVector
       parameters:
@@ -1199,14 +1204,9 @@ paths:
       - Namespace Alias Operations
       summary: Create a namespace alias
       description: |-
-        Create an alias that resolves to an existing namespace in the index. Reads
-        through the alias are served from its target namespace; writes to an alias
-        name are rejected. Many aliases can resolve to the same namespace.
+        Create an alias that resolves to an existing namespace in the index. Reads through the alias are served from its target namespace; writes to an alias name are rejected. Many aliases can resolve to the same namespace.
 
-        The call returns once the alias resolves on every reader, which takes about
-        a second; size client timeouts accordingly. A 409 whose
-        `details.metadata.target_namespace` matches the requested target carries
-        the same guarantee: your earlier call committed and the alias is live.
+        The call returns once the alias resolves on every reader, which takes about a second; size client timeouts accordingly. A 409 whose `details.metadata.target_namespace` matches the requested target carries the same guarantee: your earlier call committed and the alias is live.
 
         For guidance and examples, see [Manage namespace aliases](https://docs.pinecone.io/guides/manage-data/namespace-aliases/manage-aliases).
       operationId: createNamespaceAlias
@@ -1323,14 +1323,9 @@ paths:
       - Namespace Alias Operations
       summary: Delete a namespace alias
       description: |-
-        Remove an alias. The target namespace and its data are unchanged. Reads
-        that still use the alias name are treated as reads of a nonexistent
-        namespace (empty results, not an error), so migrate readers off the alias
-        first.
+        Remove an alias. The target namespace and its data are unchanged. Reads that still use the alias name are treated as reads of a nonexistent namespace (empty results, not an error), so migrate readers off the alias first.
 
-        The call returns once no reader still resolves the alias, which takes about
-        a second; size client timeouts accordingly. A retried delete that returns
-        404 means the alias is already gone and carries the same guarantee.
+        The call returns once no reader still resolves the alias, which takes about a second; size client timeouts accordingly. A retried delete that returns 404 means the alias is already gone and carries the same guarantee.
 
         For guidance and examples, see [Manage namespace aliases](https://docs.pinecone.io/guides/manage-data/namespace-aliases/manage-aliases).
       operationId: deleteNamespaceAlias
@@ -1385,15 +1380,9 @@ paths:
       - Namespace Alias Operations
       summary: Repoint a namespace alias
       description: |-
-        Update the namespace an alias resolves to. The change is atomic: the target
-        is validated in the same transaction that rewrites the alias, and on
-        failure the alias keeps its current target.
+        Update the namespace an alias resolves to. The change is atomic: the target is validated in the same transaction that rewrites the alias, and on failure the alias keeps its current target.
 
-        The call returns once the new target is live on every reader, which takes
-        about a second; size client timeouts accordingly. Reads through the alias
-        that start after the response are served from the new namespace, so no
-        polling is needed. Repointing is safe to retry; `updated_at` advances on
-        every attempt.
+        The call returns once the new target is live on every reader, which takes about a second; size client timeouts accordingly. Reads through the alias that start after the response are served from the new namespace, so no polling is needed. Repointing is safe to retry; `updated_at` advances on every attempt.
 
         For guidance and examples, see [Manage namespace aliases](https://docs.pinecone.io/guides/manage-data/namespace-aliases/manage-aliases).
       operationId: repointNamespaceAlias
@@ -1464,11 +1453,13 @@ paths:
     post:
       tags:
       - Vector Operations
-      summary: Upsert text
+      summary: Upsert text (legacy Records API)
       description: |-
         Upsert text into a namespace. Pinecone converts the text to vectors automatically using the hosted embedding model associated with the index.
 
-        Upserting text is supported only for [indexes with integrated embedding](https://docs.pinecone.io/guides/index-data/create-an-index#embedding-models); for any other index the request is rejected with `400`. It is not available on BYOC indexes.
+        This operation is part of the legacy Records API, which legacy integrated indexes require. For new work, create a document index with a `string` field that uses integrated embedding (`embed` or `sparse_embed`), and write text with the Documents API's `upsert_documents` operation.
+
+        Upserting text is supported only for [legacy integrated indexes](https://docs.pinecone.io/guides/index-data/create-an-index#embedding-models); for any other index the request is rejected with `400`. It is not available on BYOC indexes.
 
         A request can contain at most 1000 records. Each record is identified by `_id`. The service also accepts `id` as an alias, which this schema does not model; a record must not carry both.
 
@@ -1491,8 +1482,7 @@ paths:
           type: string
         style: simple
       requestBody:
-        description: |
-          Each record in the request body must include an `_id` field and a field that matches your index's `field_map` configuration (such as `chunk_text` or `data`). All other fields are stored as metadata.
+        description: Each record in the request body must include an `_id` field and a field that matches your index's `field_map` configuration (such as `chunk_text` or `data`). All other fields are stored as metadata.
         content:
           application/x-ndjson:
             schema:
@@ -1537,8 +1527,8 @@ paths:
     post:
       tags:
       - Vector Operations
-      summary: Search with text
-      description: "Search a namespace with a query text, query vector, or record ID and return the most similar records, along with their similarity scores. Optionally, rerank the initial results based on their relevance to the query. \n\nSearching with text (`inputs`) is supported only for indexes with [integrated embedding](https://docs.pinecone.io/guides/index-data/indexing-overview#vector-embedding); for any other index a text query is rejected with `400`, and it is not available on BYOC indexes; reranking (`rerank`) is likewise unavailable on BYOC indexes. Searching with a query vector (`vector`) or a record ID (`id`) works on any index served by the vectors API.\n\nFor guidance and examples, see [Search](https://docs.pinecone.io/guides/search/search-overview)."
+      summary: Search with text (legacy Records API)
+      description: "Search a namespace with a query text, query vector, or record ID and return the most similar records, along with their similarity scores. Optionally, rerank the initial results based on their relevance to the query. \n\nThis operation is part of the legacy Records API, which legacy integrated indexes require. For new work, create a document index with a `string` field that uses integrated embedding (`embed` or `sparse_embed`), and search it with the Documents API's `search_documents` operation and an `embed` or `sparse_embed` scoring method.\n\nSearching with text (`inputs`) is supported only for [legacy integrated indexes](https://docs.pinecone.io/guides/index-data/indexing-overview#vector-embedding); for any other index a text query is rejected with `400`, and it is not available on BYOC indexes; reranking (`rerank`) is likewise unavailable on BYOC indexes. Searching with a query vector (`vector`) or a record ID (`id`) works on any index served by the vectors API.\n\nFor guidance and examples, see [Search](https://docs.pinecone.io/guides/search/search-overview)."
       operationId: searchRecordsNamespace
       parameters:
       - in: header
@@ -1601,10 +1591,13 @@ paths:
       description: |-
         Upsert documents into a namespace.
 
-        Each document must include an `_id` field and at least one field defined in the index schema; metadata fields may be
-        provided alongside them.
-        Any metadata field you provide that is not declared in the schema is stored on the document, returned via include_fields, and
-        automatically indexed for filtering.
+        Each document must include an `_id` field and at least one field defined in the index schema; metadata fields may be provided alongside them. Any metadata field you provide that is not declared in the schema is stored on the document, returned via include_fields, and automatically indexed for filtering.
+
+        On a `string` field whose schema declares `embed` or `sparse_embed`, provide the text: Pinecone embeds it with the field's model and stores the resulting vectors, and the text itself unless the field sets `store_text: false`. A vector or any other non-string value on such a field is rejected. A field with `embed` must be present on every document; a field with only `sparse_embed` may be omitted. An index that embeds a field accepts at most 96 documents per request, the inference batch size.
+
+        Pinecone embeds the text on every request that carries it, so a retried upsert produces the same vectors and is embedded, and metered, again. If embedding fails, nothing in the request is written. When the request embeds text, the response's `usage.embed_total_tokens` reports the tokens it consumed.
+
+        Documents aren't deduplicated by `_id` within a request. Each entry is written, counted in `upserted_count`, billed in write units and, for embedded fields, embedded and counted in `embed_total_tokens`. The last entry with a given `_id` wins.
       operationId: upsertDocuments
       parameters:
       - in: header
@@ -1635,6 +1628,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UpsertDocumentsResponse'
+              examples:
+                without_embedding:
+                  summary: An upsert that embedded no text, which reports no usage
+                  value:
+                    upserted_count: 2
+                with_embedding:
+                  summary: An upsert that embedded text, reporting the tokens it consumed
+                  value:
+                    upserted_count: 2
+                    usage:
+                      embed_total_tokens: 24
           links:
             FetchUpsertedDocument:
               description: Look up a document that was just upserted.
@@ -1687,7 +1691,7 @@ paths:
       - Document Operations
       summary: Search documents
       description: |-
-        Search for documents in a namespace using one or more scoring methods (dense vector, sparse vector, text, or query string similarity).
+        Search for documents in a namespace using one or more scoring methods (dense vector, sparse vector, text, or query string similarity, or similarity to query text that Pinecone embeds with a field's own model).
 
         Returns the top-k most similar documents along with their scores and requested fields.
       operationId: searchDocuments
@@ -1712,6 +1716,66 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SearchDocumentsRequest'
+            examples:
+              text:
+                summary: Score by BM25 text similarity
+                value:
+                  include_fields:
+                  - title
+                  - content
+                  score_by:
+                  - fields:
+                    - content
+                    query: What is machine learning?
+                    type: text
+                  top_k: 10
+              dense_vector:
+                summary: Score by similarity to a dense vector you supply
+                description: The query vector in `values` has as many values as the `your_vector` field's dimension (shortened here). The field holds the dense vectors supplied with each document.
+                value:
+                  include_fields:
+                  - chunk_text
+                  score_by:
+                  - fields:
+                    - your_vector
+                    type: dense_vector
+                    values:
+                    - 0.0123
+                    - -0.0412
+                    - 0.0871
+                  top_k: 10
+              sparse_vector:
+                summary: Score by similarity to a sparse vector you supply
+                description: The query vector in `sparse_values` is given as parallel `indices` and `values` arrays, and is scored against the sparse vectors supplied with each document in `your_sparse_vector`.
+                value:
+                  include_fields:
+                  - chunk_text
+                  score_by:
+                  - fields:
+                    - your_sparse_vector
+                    sparse_values:
+                      indices:
+                      - 102
+                      - 4071
+                      - 18766
+                      values:
+                      - 0.42
+                      - 0.31
+                      - 0.18
+                    type: sparse_vector
+                  top_k: 10
+              embed:
+                summary: Score by similarity to query text that Pinecone embeds with the field's model
+                value:
+                  include_fields:
+                  - title
+                  - content
+                  score_by:
+                  - fields:
+                    - content
+                    query: What is machine learning?
+                    type: embed
+                  top_k: 10
         required: true
       responses:
         '200':
@@ -1985,6 +2049,10 @@ paths:
         - `filter`: The same patch is applied to every document matching a metadata filter expression. The patch is given by `set_fields` and/or `remove_fields`, at least one of which must be specified. Text-match operators (`$match_phrase`, `$match_all`, `$match_any`) are not supported in a filtered update; they are only supported in search. The response reports `matched_records`, the number of documents the filter matched.
 
         `documents` and the by-filter fields (`filter`, `set_fields`, `remove_fields`) are mutually exclusive.
+
+        On an index whose schema declares `embed` or `sparse_embed`, a per-ID update that sets such a field provides its new text, and Pinecone re-embeds it with the field's model; an update that does not set the field leaves its text and vectors unchanged. A by-filter update can set or remove only metadata fields: it refuses every data field, that is, vector fields, full-text-searchable text and embedded text. An index that embeds a field accepts at most 96 documents per request.
+
+        Pinecone embeds the text on every request that sets such a field, so a retried update is embedded, and metered, again. A per-ID update of a document that does not exist still embeds the text it sets. When the request embedded text, the response's `usage.embed_total_tokens` reports the tokens it consumed.
       operationId: updateDocuments
       parameters:
       - in: header
@@ -2024,7 +2092,7 @@ paths:
                     category:
                       $eq: news
                   remove_fields:
-                  - content
+                  - reviewer
                   set_fields:
                     category: archive
         required: true
@@ -2043,6 +2111,11 @@ paths:
                 by_ids:
                   summary: A per-ID update, which reports no count
                   value: {}
+                by_ids_with_embedding:
+                  summary: A per-ID update that set a field with integrated embedding, reporting the tokens it consumed
+                  value:
+                    usage:
+                      embed_total_tokens: 12
         '400':
           description: Bad request. The request body included invalid request parameters.
           content:
@@ -2195,6 +2268,7 @@ components:
         onError:
           description: |-
             Indicates how to respond to errors during the import process.
+
             Possible values: `abort` or `continue`.
           x-enum:
           - abort
@@ -2232,6 +2306,7 @@ components:
           example: Pending
           description: |-
             The status of the operation.
+
             Possible values: `Pending`, `InProgress`, `Failed`, `Completed`, or `Cancelled`.
           x-enum:
           - Pending
@@ -2745,6 +2820,7 @@ components:
           example: 2.0
           description: |-
             An optimization parameter for IVF dense indexes in dedicated read node indexes. It adjusts how much of the index is scanned to find vector candidates. Range: 0.5 – 4 (default).
+
             Keep the default (4.0) for the best search results. If query latency is too high, try lowering this value incrementally (minimum 0.5) to speed up the search at the cost of slightly lower accuracy. This parameter is only supported for dedicated (DRN) dense indexes.
           type: number
           format: float
@@ -2754,6 +2830,7 @@ components:
           example: 1000
           description: |-
             An optimization parameter that controls the maximum number of candidate dense vectors to rerank. Reranking computes exact distances to improve recall but increases query latency. Range: top_k – 100000.
+
             Keep the default for a balance of recall and latency. Increase this value if recall is too low, or decrease it to reduce latency at the cost of accuracy. This parameter is only supported for dedicated (DRN) dense indexes.
           type: integer
           format: int64
@@ -2995,7 +3072,7 @@ components:
     UpsertRecord:
       example:
         _id: example-record-1
-      description: The request for the `upsert` operation.
+      description: A record for the legacy Records API's `upsert_records` operation.
       type: object
       properties:
         _id:
@@ -3012,7 +3089,7 @@ components:
           inputs:
             text: your query text
           top_k: 10
-      description: A search request for records in a specific namespace.
+      description: A search request for records in a specific namespace, for the legacy Records API's `search_records` operation.
       type: object
       properties:
         query:
@@ -3061,9 +3138,8 @@ components:
               example:
               - chunk_text
               - title
-              description: |
-                The field(s) to consider for reranking. Every returned record must contain each
-                listed field; otherwise the request is rejected with `400`.
+              description: |-
+                The field(s) to consider for reranking. Every returned record must contain each listed field; otherwise the request is rejected with `400`.
 
                 The number of fields supported is [model-specific](https://docs.pinecone.io/guides/search/rerank-results#reranking-models).
               type: array
@@ -3386,19 +3462,15 @@ components:
         - CHARACTER
         - donald Duck
       description: |-
-        Specifies which terms must be present in the text of each search hit based on the specified strategy. The match is performed
-        against the text field specified in the integrated index `field_map` configuration.
+        Specifies which terms must be present in the text of each search hit based on the specified strategy. The match is performed against the text field specified in the legacy integrated index's `field_map` configuration.
 
         Terms are normalized and tokenized into single tokens before matching, and order does not matter.
 
         Example:
 
-          `"match_terms": {"terms": ["animal", "CHARACTER", "donald Duck"], "strategy": "all"}` will tokenize
-          to `["animal", "character", "donald", "duck"]`, and would match
-          `"Donald F. Duck is a funny animal character"` but would not match `"A duck is a funny animal"`.
+          `"match_terms": {"terms": ["animal", "CHARACTER", "donald Duck"], "strategy": "all"}` will tokenize to `["animal", "character", "donald", "duck"]`, and would match `"Donald F. Duck is a funny animal character"` but would not match `"A duck is a funny animal"`.
 
-        Match terms filtering is supported only for sparse indexes with [integrated embedding](https://docs.pinecone.io/guides/index-data/indexing-overview#vector-embedding)
-        configured to use the [pinecone-sparse-english-v0](https://docs.pinecone.io/models/pinecone-sparse-english-v0) model.
+        Match terms filtering is supported only for sparse [legacy integrated indexes](https://docs.pinecone.io/guides/index-data/indexing-overview#vector-embedding) configured to use the [pinecone-sparse-english-v0](https://docs.pinecone.io/models/pinecone-sparse-english-v0) model.
       type: object
       properties:
         strategy:
@@ -3439,6 +3511,7 @@ components:
               example: INVALID_ARGUMENT
               description: |-
                 The error code.
+
                 Possible values: `OK`, `UNKNOWN`, `INVALID_ARGUMENT`, `DEADLINE_EXCEEDED`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `UNAUTHENTICATED`, `RESOURCE_EXHAUSTED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE`, `INTERNAL`, `FORBIDDEN`, `PAYMENT_REQUIRED`, `SERVICE_UNAVAILABLE`, or `PAYLOAD_TOO_LARGE`.
               x-enum:
               - OK
@@ -3495,7 +3568,10 @@ components:
         _id: doc-1
         content: Machine learning is a subset of artificial intelligence.
         title: Introduction to Machine Learning
-      description: 'A document with a unique identifier and field values. Fields named in the index schema are validated against it; any other field is stored as filterable metadata. Every document must carry at least one schema field and every schema field the index marks required; a document with only `_id` and metadata is rejected. Limits: 2 MB per document and per request, 100 KB and 10,000 tokens per full-text-search field value.'
+      description: |-
+        A document with a unique identifier and field values. Fields named in the index schema are validated against it; any other field is stored as filterable metadata. Every document must carry at least one schema field and every schema field the index marks required; a document with only `_id` and metadata is rejected. Limits: 2 MB per document and per request, 100 KB per `string` schema field value (whether or not its text is stored), and 10,000 tokens per full-text-search field value.
+
+        A `string` field that declares `embed` or `sparse_embed` takes its text as a string, and Pinecone derives its vectors; a caller-supplied vector on such a field is rejected. A field with `embed` is required on every upsert.
       type: object
       properties:
         _id:
@@ -3521,7 +3597,10 @@ components:
       type: object
       properties:
         documents:
-          description: The list of documents to upsert into the namespace.
+          description: |-
+            The list of documents to upsert into the namespace. At most 1000 documents, or 96 on an index whose schema declares `embed` or `sparse_embed`.
+
+            `maxItems` states the general limit. A client that batches documents must size batches at 96 when any field of the index schema declares `embed` or `sparse_embed`.
           type: array
           items:
             $ref: '#/components/schemas/DocumentRecord'
@@ -3540,125 +3619,275 @@ components:
           description: The number of documents successfully upserted.
           type: integer
           format: int32
+        usage:
+          $ref: '#/components/schemas/DocumentWriteUsage'
       required:
       - upserted_count
-    DocumentScoringMethod:
+    DocumentWriteUsage:
       example:
-        fields:
-        - content
-        query: What is machine learning?
-        type: text
+        embed_total_tokens: 24
       description: |-
-        A scoring method that defines how documents are scored against a query.
+        Usage information for the `upsert_documents` and `update_documents` operations.
 
-        The `type` field determines which other fields are used:
-        - `dense_vector`: Score by dense vector similarity. Requires either `field` or `fields` naming exactly one field, and a `values` array.
-        - `sparse_vector`: Score by sparse vector similarity. Requires either `field` or `fields` naming exactly one field, and `sparse_values`.
-        - `text`: Score by BM25 text similarity. Requires either `field` or `fields` naming one or more fields, and `query`. Naming several fields scores the query against all of them.
-        - `query_string`: Score using a Lucene query string. Use field qualifiers (`field:(clause)`) to target a field, or omit field qualifiers to search against all text-searchable fields. Errors if `field` or `fields` is provided.
+        Present only when the request embedded text, that is, when it wrote text to a field whose schema declares `embed` or `sparse_embed`. A request that embedded nothing returns no `usage`.
+      type: object
+      properties:
+        embed_total_tokens:
+          example: 24
+          description: The total number of tokens Pinecone embedded for the request, summed over every embedding call it made, dense and sparse, across all fields and models. Documents aren't deduplicated by `_id` within an upsert, so every entry's text is embedded and counted, including entries that repeat an `_id`.
+          type: integer
+          format: int32
+          minimum: 0
+      required:
+      - embed_total_tokens
+    DocumentScoringMethod:
+      description: A scoring clause that defines how documents are scored against a query. `type` selects the scoring method and which other fields the clause takes.
+      discriminator:
+        propertyName: type
+        mapping:
+          dense_vector: '#/components/schemas/DenseVectorScoring'
+          sparse_vector: '#/components/schemas/SparseVectorScoring'
+          text: '#/components/schemas/TextScoring'
+          query_string: '#/components/schemas/QueryStringScoring'
+          embed: '#/components/schemas/EmbedScoring'
+          sparse_embed: '#/components/schemas/SparseEmbedScoring'
+      oneOf:
+      - $ref: '#/components/schemas/DenseVectorScoring'
+      - $ref: '#/components/schemas/SparseVectorScoring'
+      - $ref: '#/components/schemas/TextScoring'
+      - $ref: '#/components/schemas/QueryStringScoring'
+      - $ref: '#/components/schemas/EmbedScoring'
+      - $ref: '#/components/schemas/SparseEmbedScoring'
+    DenseVectorScoring:
+      title: Dense vector
+      description: Score by dense vector similarity between `values` and a `dense_vector` field. Name the field with `fields` or `field`.
       type: object
       properties:
         type:
-          description: |-
-            The scoring method type.
-            Possible values: `dense_vector`, `sparse_vector`, `text`, or `query_string`.
-          x-enum:
-          - dense_vector
-          - sparse_vector
-          - text
-          - query_string
+          description: The scoring method. Always `dense_vector`.
           type: string
+          enum:
+          - dense_vector
+        fields:
+          example:
+          - your_vector
+          description: The `dense_vector` field to score against, as a one-element array. Provide `fields` or `field` (one is required, not both).
+          type: array
+          items:
+            type: string
+          minItems: 1
+          maxItems: 1
+        field:
+          description: The one-field form of `fields`. Provide `field` or `fields` (one is required, not both).
+          type: string
+        values:
+          description: The dense query vector. Its length must match the field's dimension.
+          type: array
+          items:
+            type: number
+            format: float
+      required:
+      - type
+      - values
+      not:
+        anyOf:
+        - required:
+          - field
+          - fields
+        - not:
+            anyOf:
+            - required:
+              - field
+            - required:
+              - fields
+    SparseVectorScoring:
+      title: Sparse vector
+      description: Score by sparse vector similarity between `sparse_values` and a `sparse_vector` field. Name the field with `fields` or `field`.
+      type: object
+      properties:
+        type:
+          description: The scoring method. Always `sparse_vector`.
+          type: string
+          enum:
+          - sparse_vector
+        fields:
+          example:
+          - your_sparse_vector
+          description: The `sparse_vector` field to score against, as a one-element array. Provide `fields` or `field` (one is required, not both).
+          type: array
+          items:
+            type: string
+          minItems: 1
+          maxItems: 1
+        field:
+          description: The one-field form of `fields`. Provide `field` or `fields` (one is required, not both).
+          type: string
+        sparse_values:
+          $ref: '#/components/schemas/SparseValues'
+      required:
+      - type
+      - sparse_values
+      not:
+        anyOf:
+        - required:
+          - field
+          - fields
+        - not:
+            anyOf:
+            - required:
+              - field
+            - required:
+              - fields
+    TextScoring:
+      title: Text
+      description: Score by BM25 text similarity between `query` and one or more full-text-search fields. Naming several fields scores the query against all of them. Name the fields with `fields` or `field`.
+      type: object
+      properties:
+        type:
+          description: The scoring method. Always `text`.
+          type: string
+          enum:
+          - text
         fields:
           example:
           - content
-          description: |-
-            The fields to score against.
-
-            Either `fields` or `field` must be provided for `dense_vector`, `sparse_vector`, and `text` scoring types, and neither may be provided for `query_string`. `dense_vector` and `sparse_vector` accept exactly one field; `text` accepts one or more.
+          description: The full-text-search fields to score against. Provide `fields` or `field` (one is required, not both).
           type: array
           items:
             type: string
           minItems: 1
         field:
-          deprecated: true
-          description: A single field to score against. Equivalent to a one-element `fields`; prefer `fields`, which can also name more than one field. Either `field` or `fields` must be provided for `dense_vector`, `sparse_vector`, and `text` scoring types, but not both.
+          description: The one-field form of `fields`. Provide `field` or `fields` (one is required, not both).
           type: string
         query:
-          description: The text query to use for `text` and `query_string` scoring types. Leading and trailing whitespace is trimmed; a query that is empty after trimming is rejected. At most 10 KB.
+          description: The text query. Leading and trailing whitespace is trimmed; a query that is empty after trimming is rejected. At most 10,000 bytes.
           type: string
           minLength: 1
-        values:
-          description: The dense vector values to use for `dense_vector` scoring type.
-          type: array
-          items:
-            type: number
-            format: float
-        sparse_values:
-          $ref: '#/components/schemas/SparseValues'
       required:
       - type
-      anyOf:
-      - title: Dense vector scoring
-        properties:
-          type:
-            enum:
-            - dense_vector
-          fields:
-            maxItems: 1
-        required:
-        - type
-        - values
-        anyOf:
-        - required:
-          - field
-        - required:
-          - fields
-      - title: Sparse vector scoring
-        properties:
-          type:
-            enum:
-            - sparse_vector
-          fields:
-            maxItems: 1
-        required:
-        - type
-        - sparse_values
-        anyOf:
-        - required:
-          - field
-        - required:
-          - fields
-      - title: Text scoring
-        properties:
-          type:
-            enum:
-            - text
-        required:
-        - type
-        - query
-        anyOf:
-        - required:
-          - field
-        - required:
-          - fields
-      - title: Query string scoring
-        properties:
-          type:
-            enum:
-            - query_string
-        required:
-        - type
-        - query
-        not:
-          anyOf:
-          - required:
-            - field
-          - required:
-            - fields
+      - query
       not:
-        required:
-        - field
-        - fields
+        anyOf:
+        - required:
+          - field
+          - fields
+        - not:
+            anyOf:
+            - required:
+              - field
+            - required:
+              - fields
+    QueryStringScoring:
+      title: Query string
+      description: Score using a Lucene query string. Target a field with a field qualifier in the query (`field:(clause)`), or omit qualifiers to search all full-text-search fields. `field` and `fields` are rejected.
+      type: object
+      properties:
+        type:
+          description: The scoring method. Always `query_string`.
+          type: string
+          enum:
+          - query_string
+        query:
+          description: The Lucene query string. Leading and trailing whitespace is trimmed; a query that is empty after trimming is rejected. At most 10,000 bytes.
+          type: string
+          minLength: 1
+      required:
+      - type
+      - query
+      not:
+        anyOf:
+        - required:
+          - field
+        - required:
+          - fields
+    EmbedScoring:
+      title: Embed
+      description: Score by dense vector similarity to `query`, which Pinecone embeds with the model and read parameters of the named field's `embed` configuration. Name exactly one `string` field that declares `embed`, with `fields` or `field`. `values` and `sparse_values` are rejected.
+      type: object
+      properties:
+        type:
+          description: The scoring method. Always `embed`.
+          type: string
+          enum:
+          - embed
+        fields:
+          example:
+          - content
+          description: The `string` field that declares `embed`, as a one-element array. Provide `fields` or `field` (one is required, not both).
+          type: array
+          items:
+            type: string
+          minItems: 1
+          maxItems: 1
+        field:
+          description: The one-field form of `fields`. Provide `field` or `fields` (one is required, not both).
+          type: string
+        query:
+          description: The text to embed and score against. Leading and trailing whitespace is trimmed; a query that is empty after trimming is rejected. At most 10,000 bytes.
+          type: string
+          minLength: 1
+      required:
+      - type
+      - query
+      not:
+        anyOf:
+        - required:
+          - values
+        - required:
+          - sparse_values
+        - required:
+          - field
+          - fields
+        - not:
+            anyOf:
+            - required:
+              - field
+            - required:
+              - fields
+    SparseEmbedScoring:
+      title: Sparse embed
+      description: Score by sparse vector similarity to `query`, which Pinecone embeds with the model and read parameters of the named field's `sparse_embed` configuration. Name exactly one `string` field that declares `sparse_embed`, with `fields` or `field`. `values` and `sparse_values` are rejected. Only documents that share a term with the query are returned, so a search can return fewer than `top_k` results.
+      type: object
+      properties:
+        type:
+          description: The scoring method. Always `sparse_embed`.
+          type: string
+          enum:
+          - sparse_embed
+        fields:
+          example:
+          - content
+          description: The `string` field that declares `sparse_embed`, as a one-element array. Provide `fields` or `field` (one is required, not both).
+          type: array
+          items:
+            type: string
+          minItems: 1
+          maxItems: 1
+        field:
+          description: The one-field form of `fields`. Provide `field` or `fields` (one is required, not both).
+          type: string
+        query:
+          description: The text to embed and score against. Leading and trailing whitespace is trimmed; a query that is empty after trimming is rejected. At most 10,000 bytes.
+          type: string
+          minLength: 1
+      required:
+      - type
+      - query
+      not:
+        anyOf:
+        - required:
+          - values
+        - required:
+          - sparse_values
+        - required:
+          - field
+          - fields
+        - not:
+            anyOf:
+            - required:
+              - field
+            - required:
+              - fields
     SearchDocumentsRequest:
       example:
         include_fields:
@@ -3675,28 +3904,23 @@ components:
       properties:
         score_by:
           description: |-
-            The list of scoring methods to use for ranking documents.
+            The scoring clauses used to rank documents.
 
-            A single clause of any type is always valid. Several clauses may be combined only when every one of them is `text` or `query_string`; a `dense_vector` or `sparse_vector` clause must appear on its own.
+            One clause of any type is always valid. Several clauses can be combined only when every clause is `text` or `query_string`, and the server combines them into one ranking. A `dense_vector`, `sparse_vector`, `embed`, or `sparse_embed` clause must be the only clause.
           type: array
           items:
             $ref: '#/components/schemas/DocumentScoringMethod'
           minItems: 1
           maxItems: 100
-          oneOf:
-          - title: Single scoring clause
-            maxItems: 1
-          - title: Multiple text scoring clauses
-            items:
-              type: object
-              properties:
-                type:
-                  description: Multiple scoring clauses must use `text` or `query_string`.
-                  type: string
-                  enum:
-                  - text
-                  - query_string
+          not:
             minItems: 2
+            not:
+              items:
+                properties:
+                  type:
+                    enum:
+                    - text
+                    - query_string
         top_k:
           example: 10
           description: The number of top-ranked documents to return.
@@ -3708,7 +3932,10 @@ components:
           example:
           - title
           - content
-          description: The document fields to return on each match alongside `_id` and `_score`. When omitted or empty, no fields are returned. Pass `["*"]` to return every field.
+          description: |-
+            The document fields to return on each match alongside `_id` and `_score`. When omitted or empty, no fields are returned. Pass `["*"]` to return every field. A name the schema doesn't declare is read as a metadata key, and returns nothing for documents without that key.
+
+            Naming a field whose schema sets `store_text: false` is rejected with `400`, since its text is not stored; `["*"]` leaves such fields out.
           type: array
           items:
             type: string
@@ -3735,6 +3962,12 @@ components:
           description: The billed egress for this response, in bytes. Measured on the encoded response payload.
           type: integer
           format: int64
+          minimum: 0
+        embed_total_tokens:
+          example: 12
+          description: The number of tokens Pinecone embedded for the query text of an `embed` or `sparse_embed` scoring method. Present only when the search embedded query text.
+          type: integer
+          format: int32
           minimum: 0
       required:
       - read_units
@@ -3810,7 +4043,10 @@ components:
           type: object
           minProperties: 1
         include_fields:
-          description: The document fields to return on each document. When omitted or empty, all fields are returned; `["*"]` also returns every field.
+          description: |-
+            The document fields to return on each document. When omitted or empty, all fields are returned; `["*"]` also returns every field. A name the schema doesn't declare is read as a metadata key, and returns nothing for documents without that key.
+
+            Naming a field whose schema sets `store_text: false` is rejected with `400`, since its text is not stored; omitting `include_fields` or passing `["*"]` leaves such fields out.
           type: array
           items:
             type: string
@@ -3994,7 +4230,10 @@ components:
       type: object
       properties:
         documents:
-          description: The list of partial document updates to apply. Mutually exclusive with `filter`, and with a non-empty `set_fields` or `remove_fields`.
+          description: |-
+            The list of partial document updates to apply. At most 1000 updates, or 96 on an index whose schema declares `embed` or `sparse_embed`. Mutually exclusive with `filter`, and with a non-empty `set_fields` or `remove_fields`.
+
+            `maxItems` states the general limit. A client that batches updates must size batches at 96 when any field of the index schema declares `embed` or `sparse_embed`.
           type: array
           items:
             $ref: '#/components/schemas/UpdateDocumentRecord'
@@ -4010,14 +4249,14 @@ components:
         set_fields:
           example:
             category: archive
-          description: The fields to set on every document matching `filter`, and the values to set them to. When non-empty, only valid together with `filter`; an empty object asks for no change and is ignored.
+          description: The fields to set on every document matching `filter`, and the values to set them to. Only metadata fields can be set here; every data field is refused, that is, vector fields, full-text-searchable text and embedded text, not only fields that declare `embed` or `sparse_embed`. Update those per ID with `documents`. When non-empty, only valid together with `filter`; an empty object asks for no change and is ignored.
           type: object
           additionalProperties:
             $ref: '#/components/schemas/DocumentFieldValue'
         remove_fields:
           example:
-          - content
-          description: The names of the fields to remove from every document matching `filter`. When non-empty, only valid together with `filter`; an empty list asks for no change and is ignored.
+          - reviewer
+          description: The names of the fields to remove from every document matching `filter`. Only metadata fields can be removed here; data fields are refused, as in `set_fields`. When non-empty, only valid together with `filter`; an empty list asks for no change and is ignored.
           type: array
           items:
             type: string
@@ -4065,6 +4304,8 @@ components:
           description: The number of documents that matched `filter` when the update was accepted. Only returned for a filtered update; a per-ID update reports no count. The patch is applied asynchronously, so this is a point-in-time count rather than a guarantee of the number of documents ultimately patched.
           type: integer
           format: int32
+        usage:
+          $ref: '#/components/schemas/DocumentWriteUsage'
     ListDocumentsRequest:
       example:
         limit: 20
@@ -4154,7 +4395,7 @@ tags:
 - name: Namespace Operations
 - name: Namespace Alias Operations
 - name: Document Operations
-  description: Operations on documents in an index created with a document schema — one that declares at least one full-text-searchable string field or a `dense_vector` / `sparse_vector` field under a name other than the reserved `_values` / `_sparse_values`. Metadata fields alone do not make a document schema. Indexes served by the vectors API — created from `dimension`/`metric` on an earlier API version, or from a schema holding only the reserved vector fields and metadata — and indexes served by the records API — created with an integrated embedding model, whose schema holds a single `semantic_text` field — reject every document operation with `400` and name the API to use instead. A document index accepts only the document operations; the vector data operations (upsert, query, fetch, update, delete, list) reject it, while index stats and the namespace operations remain available.
+  description: Operations on documents in a document index — an index created with a document schema, one that declares at least one `string` field with `full_text_search`, `embed`, or `sparse_embed`, or a `dense_vector` / `sparse_vector` field under a name other than the reserved `_values` / `_sparse_values`. Metadata fields alone do not make a document schema. Indexes served by the vectors API — created from `dimension`/`metric` on an earlier API version, or from a schema holding only the reserved vector fields and metadata — and legacy integrated indexes — created via create-for-model, whose schema holds a single `semantic_text` field, and which require the legacy Records API — reject every document operation with `400` and name the API to use instead. A document index accepts only the document operations; the vector data operations (upsert, query, fetch, update, delete, list) reject it, while index stats and the namespace operations remain available.
 externalDocs:
   description: More Pinecone.io API docs
   url: https://docs.pinecone.io/introduction

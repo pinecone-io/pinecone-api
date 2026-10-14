@@ -55,7 +55,7 @@ paths:
                           state: Ready
                       schema:
                         fields:
-                          embedding:
+                          your_vector:
                             dimension: 1536
                             metric: cosine
                             type: dense_vector
@@ -79,7 +79,7 @@ paths:
                           state: Ready
                       schema:
                         fields:
-                          embedding:
+                          your_vector:
                             dimension: 1536
                             metric: cosine
                             type: dense_vector
@@ -115,13 +115,17 @@ paths:
       - Manage Indexes
       summary: Create an index
       description: |-
-        Create a Pinecone index. Define the schema for your index — dense vector, sparse vector, and full-text search fields — and, optionally, the deployment infrastructure (managed serverless or BYOC). To create an index with an integrated embedding model, use [Create an index with integrated embedding](https://docs.pinecone.io/reference/api/2026-07/control-plane/create_index_for_model).
+        Create a Pinecone index. Define the schema for your index — dense vector, sparse vector, and full-text search fields, and string fields with integrated embedding — and, optionally, the deployment infrastructure (managed serverless or BYOC).
 
-        **The index schema cannot be modified after creation.** Field types, dimensions, metrics, and text-analysis settings are permanent. Choose your schema carefully before creating an index.
+        The index is a document index, read and written through the Documents API. To enable integrated embedding on a field, declare a `string` field with `embed` (dense) and/or `sparse_embed` (sparse): Pinecone embeds the field's text when documents are written and the query text when a search scores the field. BYOC indexes cannot declare `embed` or `sparse_embed`.
+
+        **The index schema cannot be modified after creation.** Field types, dimensions, metrics, embedding models, and text-analysis settings are permanent. Choose your schema carefully before creating an index.
 
         To create an index from a backup, use [Create index from backup](https://docs.pinecone.io/reference/api/2026-07/control-plane/create_index_from_backup).
 
         For guidance and examples, see [Create an index](https://docs.pinecone.io/guides/index-data/create-an-index).
+
+        [Create a legacy integrated index](https://docs.pinecone.io/reference/api/2026-07/control-plane/create_index_for_model) creates legacy integrated indexes, which require the legacy Records API.
       operationId: create_index
       parameters:
       - in: header
@@ -139,11 +143,16 @@ paths:
               $ref: '#/components/schemas/CreateIndexRequest'
             examples:
               default-deployment:
-                summary: Dense vector index using the default deployment
+                summary: Text field with full-text search and sparse embedding, plus your own dense vector
+                description: Pinecone indexes `chunk_text` for full-text search and embeds its text into a learned-sparse vector with the default sparse model. `your_vector` holds the dense vectors you supply with each document. The index uses the default deployment.
                 value:
                   schema:
                     fields:
-                      embedding:
+                      chunk_text:
+                        full_text_search: {}
+                        sparse_embed: {}
+                        type: string
+                      your_vector:
                         dimension: 1536
                         metric: cosine
                         type: dense_vector
@@ -168,7 +177,7 @@ paths:
                   name: movie-recommendations
                   schema:
                     fields:
-                      embedding:
+                      your_vector:
                         dimension: 1536
                         metric: cosine
                         type: dense_vector
@@ -182,7 +191,7 @@ paths:
                   name: sparse-index
                   schema:
                     fields:
-                      sparse_embedding:
+                      your_sparse_vector:
                         type: sparse_vector
               hybrid-serverless:
                 summary: Hybrid dense + sparse serverless index
@@ -194,12 +203,12 @@ paths:
                   name: hybrid-index
                   schema:
                     fields:
-                      embedding:
+                      your_sparse_vector:
+                        type: sparse_vector
+                      your_vector:
                         dimension: 768
                         metric: dotproduct
                         type: dense_vector
-                      sparse_embedding:
-                        type: sparse_vector
               fts-serverless:
                 summary: Full-text search serverless index
                 value:
@@ -215,6 +224,33 @@ paths:
                           language: en
                           stemming: true
                           stop_words: true
+                        type: string
+              embed-serverless:
+                summary: Serverless index that embeds a text field with the default dense and sparse models
+                value:
+                  deployment:
+                    cloud: aws
+                    deployment_type: managed
+                    region: us-east-1
+                  name: embed-index
+                  schema:
+                    fields:
+                      body:
+                        embed: {}
+                        full_text_search:
+                          language: en
+                        sparse_embed: {}
+                        type: string
+              embed-model-dimension:
+                summary: Serverless index that embeds a text field with a chosen model and dimension
+                value:
+                  name: embed-512-index
+                  schema:
+                    fields:
+                      body:
+                        embed:
+                          dimension: 512
+                          model: llama-text-embed-v2
                         type: string
               dedicated-read-capacity:
                 summary: Serverless index with dedicated read capacity
@@ -234,7 +270,7 @@ paths:
                     mode: Dedicated
                   schema:
                     fields:
-                      embedding:
+                      your_vector:
                         dimension: 1536
                         metric: cosine
                         type: dense_vector
@@ -337,19 +373,18 @@ paths:
                       message: Index creation failed. Indexes with full_text_search fields are not supported in CMEK-encrypted projects
                     status: 412
         '422':
-          description: Unprocessable entity. The request body could not be deserialized.
+          description: Unprocessable entity. The request body is valid JSON but could not be deserialized into the request type, for example because it has an unknown key, a missing required key, or a value of the wrong type. The body is a plain-text message naming the problem and where it occurred, not an `ErrorResponse`.
           content:
-            application/json:
+            text/plain:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/UnprocessableEntityMessage'
               examples:
                 missing-field:
-                  summary: Unprocessable entity
-                  value:
-                    error:
-                      code: UNPROCESSABLE_ENTITY
-                      message: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
-                    status: 422
+                  summary: A required key is missing
+                  value: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
+                unknown-field:
+                  summary: An unknown key
+                  value: 'Failed to deserialize the JSON body into the target type: schema.fields.score: unknown field `embed`, expected `description` or `filterable` at line 1 column 98'
         '500':
           description: Internal server error.
           content:
@@ -412,7 +447,7 @@ paths:
                         state: Ready
                     schema:
                       fields:
-                        embedding:
+                        your_vector:
                           dimension: 1536
                           metric: cosine
                           type: dense_vector
@@ -440,10 +475,12 @@ paths:
                             language: en
                             stemming: true
                             stop_words: true
+                          store_text: true
                           type: string
                         title:
                           full_text_search:
                             language: en
+                          store_text: true
                           type: string
                     status:
                       ready: true
@@ -740,19 +777,18 @@ paths:
                       message: Index example-index not found.
                     status: 404
         '422':
-          description: Unprocessable entity. The request body could not be deserialized.
+          description: Unprocessable entity. The request body is valid JSON but could not be deserialized into the request type, for example because it has an unknown key, a missing required key, or a value of the wrong type. The body is a plain-text message naming the problem and where it occurred, not an `ErrorResponse`.
           content:
-            application/json:
+            text/plain:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/UnprocessableEntityMessage'
               examples:
                 missing-field:
-                  summary: Unprocessable entity
-                  value:
-                    error:
-                      code: UNPROCESSABLE_ENTITY
-                      message: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
-                    status: 422
+                  summary: A required key is missing
+                  value: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
+                unknown-field:
+                  summary: An unknown key
+                  value: 'Failed to deserialize the JSON body into the target type: schema.fields.score: unknown field `embed`, expected `description` or `filterable` at line 1 column 98'
         '500':
           description: Internal server error.
           content:
@@ -835,7 +871,7 @@ paths:
                       region: us-east-1
                       schema:
                         fields:
-                          embedding:
+                          your_vector:
                             dimension: 1536
                             metric: cosine
                             type: dense_vector
@@ -856,7 +892,7 @@ paths:
                       region: us-east-1
                       schema:
                         fields:
-                          embedding:
+                          your_vector:
                             dimension: 1536
                             metric: cosine
                             type: dense_vector
@@ -883,7 +919,7 @@ paths:
                       region: us-east-1
                       schema:
                         fields:
-                          embedding:
+                          your_vector:
                             dimension: 1536
                             metric: cosine
                             type: dense_vector
@@ -904,7 +940,7 @@ paths:
                       region: us-east-1
                       schema:
                         fields:
-                          embedding:
+                          your_vector:
                             dimension: 1536
                             metric: cosine
                             type: dense_vector
@@ -925,7 +961,7 @@ paths:
                       region: us-east-1
                       schema:
                         fields:
-                          embedding:
+                          your_vector:
                             dimension: 1536
                             metric: cosine
                             type: dense_vector
@@ -1093,19 +1129,18 @@ paths:
                       message: Your organization's plan does not include backups. Upgrade your plan to create backups.
                     status: 403
         '422':
-          description: Unprocessable entity. The request body could not be deserialized.
+          description: Unprocessable entity. The request body is valid JSON but could not be deserialized into the request type, for example because it has an unknown key, a missing required key, or a value of the wrong type. The body is a plain-text message naming the problem and where it occurred, not an `ErrorResponse`.
           content:
-            application/json:
+            text/plain:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/UnprocessableEntityMessage'
               examples:
                 missing-field:
-                  summary: Unprocessable entity
-                  value:
-                    error:
-                      code: UNPROCESSABLE_ENTITY
-                      message: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
-                    status: 422
+                  summary: A required key is missing
+                  value: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
+                unknown-field:
+                  summary: An unknown key
+                  value: 'Failed to deserialize the JSON body into the target type: schema.fields.score: unknown field `embed`, expected `description` or `filterable` at line 1 column 98'
         '500':
           description: Internal server error.
           content:
@@ -1383,19 +1418,18 @@ paths:
                       message: This index already has an enabled backup schedule. Disable or delete it first.
                     status: 409
         '422':
-          description: Unprocessable entity. The request body could not be deserialized.
+          description: Unprocessable entity. The request body is valid JSON but could not be deserialized into the request type, for example because it has an unknown key, a missing required key, or a value of the wrong type. The body is a plain-text message naming the problem and where it occurred, not an `ErrorResponse`.
           content:
-            application/json:
+            text/plain:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/UnprocessableEntityMessage'
               examples:
                 missing-field:
-                  summary: Unprocessable entity
-                  value:
-                    error:
-                      code: UNPROCESSABLE_ENTITY
-                      message: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
-                    status: 422
+                  summary: A required key is missing
+                  value: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
+                unknown-field:
+                  summary: An unknown key
+                  value: 'Failed to deserialize the JSON body into the target type: schema.fields.score: unknown field `embed`, expected `description` or `filterable` at line 1 column 98'
         '500':
           description: Internal server error.
           content:
@@ -1414,13 +1448,15 @@ paths:
     post:
       tags:
       - Manage Indexes
-      summary: Create an index with integrated embedding
+      summary: Create a legacy integrated index
       description: |-
-        Create an index with integrated embedding.
+        Create a legacy integrated index. Legacy integrated indexes created via create-for-model require the legacy Records API.
+
+        For new work, create a document index with [Create an index](https://docs.pinecone.io/reference/api/2026-07/control-plane/create_index), declaring `embed` or `sparse_embed` on a `string` field to enable integrated embedding on it, and read and write the index through the Documents API. Document indexes support integrated embedding alongside full-text search on the same field, and scoring with `score_by`.
 
         With this type of index, you provide source text, and Pinecone uses a [hosted embedding model](https://docs.pinecone.io/guides/index-data/create-an-index#embedding-models) to convert the text automatically during [upsert](https://docs.pinecone.io/reference/api/2026-07/data-plane/upsert_records) and [search](https://docs.pinecone.io/reference/api/2026-07/data-plane/search_records).
 
-        The response is this version's index model, with the embedding configuration surfaced as a `semantic_text` field in the index `schema`, named after the `field_map` text entry. Read and write the index through the records API.
+        The response is this version's index model, with the embedding configuration surfaced as a `semantic_text` field in the index `schema`, named after the `field_map` text entry. Read and write the index through the legacy Records API.
 
         For guidance and examples, see [Create an index](https://docs.pinecone.io/guides/index-data/create-an-index#integrated-embedding).
       operationId: create_index_for_model
@@ -1536,19 +1572,18 @@ paths:
                       message: Resource already exists.
                     status: 409
         '422':
-          description: Unprocessable entity. The request body could not be deserialized.
+          description: Unprocessable entity. The request body is valid JSON but could not be deserialized into the request type, for example because it has an unknown key, a missing required key, or a value of the wrong type. The body is a plain-text message naming the problem and where it occurred, not an `ErrorResponse`.
           content:
-            application/json:
+            text/plain:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/UnprocessableEntityMessage'
               examples:
                 missing-field:
-                  summary: Unprocessable entity
-                  value:
-                    error:
-                      code: UNPROCESSABLE_ENTITY
-                      message: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
-                    status: 422
+                  summary: A required key is missing
+                  value: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
+                unknown-field:
+                  summary: An unknown key
+                  value: 'Failed to deserialize the JSON body into the target type: schema.fields.score: unknown field `embed`, expected `description` or `filterable` at line 1 column 98'
         '500':
           description: Internal server error.
           content:
@@ -1614,7 +1649,7 @@ paths:
                       region: us-east-1
                       schema:
                         fields:
-                          embedding:
+                          your_vector:
                             dimension: 1536
                             metric: cosine
                             type: dense_vector
@@ -1638,10 +1673,12 @@ paths:
                           body:
                             full_text_search:
                               language: en
+                            store_text: true
                             type: string
                           title:
                             full_text_search:
                               language: en
+                            store_text: true
                             type: string
                       size_bytes: 10500000
                       source_index_id: idx_789
@@ -1743,7 +1780,7 @@ paths:
                     region: us-east-1
                     schema:
                       fields:
-                        embedding:
+                        your_vector:
                           dimension: 1536
                           metric: cosine
                           type: dense_vector
@@ -1884,7 +1921,7 @@ paths:
       description: |-
         Create an index from a backup.
 
-        The restored index inherits the schema of the index the backup was taken from, including its full-text search fields and its integrated embedding configuration, and the request cannot override it. A backup that carries no `schema` restores an index whose fields are derived from the source index's dimension, metric, and vector type, and reported under the reserved `_values` / `_sparse_values` names.
+        The restored index inherits the schema of the index the backup was taken from, including its full-text search fields and its embedding configuration (`embed` / `sparse_embed` fields, or the `semantic_text` field of a legacy integrated index created via create-for-model), and the request cannot override it. A backup that carries no `schema` restores an index whose fields are derived from the source index's dimension, metric, and vector type, and reported under the reserved `_values` / `_sparse_values` names.
 
         For serverless backups, you can optionally set `read_capacity` so the restored index is created with dedicated read nodes (DRN) instead of defaulting to on-demand capacity.
       operationId: create_index_from_backup_operation
@@ -2018,19 +2055,18 @@ paths:
                       message: Backup 670e8400-e29b-41d4-a716-446655440000 is not completed
                     status: 412
         '422':
-          description: Unprocessable entity. The request body could not be deserialized.
+          description: Unprocessable entity. The request body is valid JSON but could not be deserialized into the request type, for example because it has an unknown key, a missing required key, or a value of the wrong type. The body is a plain-text message naming the problem and where it occurred, not an `ErrorResponse`.
           content:
-            application/json:
+            text/plain:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/UnprocessableEntityMessage'
               examples:
                 missing-field:
-                  summary: Unprocessable entity
-                  value:
-                    error:
-                      code: UNPROCESSABLE_ENTITY
-                      message: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
-                    status: 422
+                  summary: A required key is missing
+                  value: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
+                unknown-field:
+                  summary: An unknown key
+                  value: 'Failed to deserialize the JSON body into the target type: schema.fields.score: unknown field `embed`, expected `description` or `filterable` at line 1 column 98'
         '500':
           description: Internal server error.
           content:
@@ -2335,19 +2371,18 @@ paths:
                       message: This index already has an enabled backup schedule. Disable or delete it first.
                     status: 409
         '422':
-          description: Unprocessable entity. The request body could not be deserialized.
+          description: Unprocessable entity. The request body is valid JSON but could not be deserialized into the request type, for example because it has an unknown key, a missing required key, or a value of the wrong type. The body is a plain-text message naming the problem and where it occurred, not an `ErrorResponse`.
           content:
-            application/json:
+            text/plain:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/UnprocessableEntityMessage'
               examples:
                 missing-field:
-                  summary: Unprocessable entity
-                  value:
-                    error:
-                      code: UNPROCESSABLE_ENTITY
-                      message: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
-                    status: 422
+                  summary: A required key is missing
+                  value: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
+                unknown-field:
+                  summary: An unknown key
+                  value: 'Failed to deserialize the JSON body into the target type: schema.fields.score: unknown field `embed`, expected `description` or `filterable` at line 1 column 98'
         '500':
           description: Internal server error.
           content:
@@ -2420,7 +2455,7 @@ paths:
                       region: us-east-1
                       schema:
                         fields:
-                          embedding:
+                          your_vector:
                             dimension: 1536
                             metric: cosine
                             type: dense_vector
@@ -2440,7 +2475,7 @@ paths:
                       scheduled_execution_at: 2026-04-04T06:00:00+00:00
                       schema:
                         fields:
-                          embedding:
+                          your_vector:
                             dimension: 1536
                             metric: cosine
                             type: dense_vector
@@ -2890,19 +2925,18 @@ paths:
                       message: Resource already exists.
                     status: 409
         '422':
-          description: Unprocessable entity. The request body could not be deserialized.
+          description: Unprocessable entity. The request body is valid JSON but could not be deserialized into the request type, for example because it has an unknown key, a missing required key, or a value of the wrong type. The body is a plain-text message naming the problem and where it occurred, not an `ErrorResponse`.
           content:
-            application/json:
+            text/plain:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/UnprocessableEntityMessage'
               examples:
                 missing-field:
-                  summary: Unprocessable entity
-                  value:
-                    error:
-                      code: UNPROCESSABLE_ENTITY
-                      message: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
-                    status: 422
+                  summary: A required key is missing
+                  value: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
+                unknown-field:
+                  summary: An unknown key
+                  value: 'Failed to deserialize the JSON body into the target type: schema.fields.score: unknown field `embed`, expected `description` or `filterable` at line 1 column 98'
         '500':
           description: Internal server error.
           content:
@@ -3521,7 +3555,7 @@ components:
         Configuration updates to apply to an existing index. All fields are optional; only the fields you include are modified.
 
         - `deployment`: Update pod-based scaling parameters (`replicas`, `pod_type`). Deployment type and cloud/region cannot be changed.
-        - `schema`: Update `semantic_text` field embedding parameters. Only `write_parameters` and `read_parameters` may be changed; the model cannot be changed after creation.
+        - `schema`: Update `semantic_text` field embedding parameters, on a legacy integrated index created via create-for-model. Only `write_parameters` and `read_parameters` may be changed; the model cannot be changed after creation.
         - `read_capacity`: Update read capacity mode or dedicated node configuration for managed and BYOC indexes. Not applicable to pod-based indexes.
         - `tags`: Update or delete index tags. Setting a tag value to `""` removes the tag.
         - `deletion_protection`: Enable or disable deletion protection.
@@ -3583,6 +3617,56 @@ components:
       required:
       - name
       - source
+    CreateEmbedConfig:
+      example:
+        dimension: 512
+        model: llama-text-embed-v2
+      description: |-
+        Dense embedding configuration for a `string` field. Pinecone embeds the field's text with a hosted embedding model when documents are upserted or updated, and embeds the query text with the same model when a search scores the field with an `embed` scoring method.
+
+        Every key is optional; `{}` selects the default model at its default dimension and metric. The server resolves each omitted key from the model, validates each supplied one against it, and returns the resolved configuration when the index is described. The configuration is fixed at creation and cannot be changed afterwards.
+
+        An `embed` field occupies the index's single dense vector slot, so it cannot be combined with a `dense_vector` field or with `embed` on another field.
+      type: object
+      properties:
+        model:
+          example: llama-text-embed-v2
+          description: |-
+            The name of a hosted dense embedding model. Defaults to `llama-text-embed-v2`. A sparse model is rejected; declare it under `sparse_embed` instead.
+
+            Refer to the [model guide](https://docs.pinecone.io/guides/index-data/create-an-index#embedding-models) for available models.
+          type: string
+        dimension:
+          example: 1024
+          description: |-
+            The dimension of the embedding vectors. Defaults to the model's default dimension. Models that support several dimensions accept any of them; for example, `llama-text-embed-v2` accepts `512` as well as its default of `1024`. A dimension the model does not support is rejected, and the error lists the supported ones.
+
+            Refer to the [model guide](https://docs.pinecone.io/guides/index-data/create-an-index#embedding-models) for each model's supported dimensions.
+          type: integer
+          format: int32
+          minimum: 1
+        metric:
+          example: cosine
+          description: |-
+            The distance metric used for similarity search. Defaults to the model's default metric. A metric the model does not support is rejected.
+
+            Possible values: `cosine`, `dotproduct`, or `euclidean`.
+          x-enum:
+          - cosine
+          - dotproduct
+          - euclidean
+          type: string
+        write_parameters:
+          example:
+            truncate: END
+          description: Model-specific parameters applied when embedding document text, such as `truncate`. Validated against the model; omitted parameters take the model's defaults. The resolved parameters are returned when the index is described.
+          type: object
+        read_parameters:
+          example:
+            truncate: END
+          description: Model-specific parameters applied when embedding search query text, such as `truncate`. Validated against the model; omitted parameters take the model's defaults. The resolved parameters are returned when the index is described.
+          type: object
+      additionalProperties: false
     CreateIndexForModelRequest:
       description: The desired configuration for the index and associated embedding model.
       type: object
@@ -3628,9 +3712,9 @@ components:
             write_parameters:
               input_type: passage
           description: |-
-            Specify the integrated inference embedding configuration for the index.
+            Specify the integrated embedding configuration for the legacy integrated index.
 
-            Once set the model cannot be changed, but you can later update the embedding configuration for an integrated inference index including field map, read parameters, or write parameters.
+            Once set the model cannot be changed, but you can later update the embedding configuration of a legacy integrated index, including field map, read parameters, or write parameters.
 
             Refer to the [model guide](https://docs.pinecone.io/guides/index-data/create-an-index#embedding-models) for available models and model details.
           type: object
@@ -3741,21 +3825,21 @@ components:
             full_text_search:
               language: en
             type: string
-          embedding:
+          your_vector:
             dimension: 1536
             metric: cosine
             type: dense_vector
       description: |-
-        The schema to use when creating a Pinecone index. Defines the fields the index searches over: dense vector, sparse vector, and full-text search fields.
+        The schema to use when creating a Pinecone index. Defines the fields the index searches over: dense vector, sparse vector, and string fields searched by full-text search or by embeddings Pinecone derives from their text.
 
-        At least one of `dense_vector`, `sparse_vector`, or a `string` field with `full_text_search` must be present; an empty `fields` map is rejected. At most one `dense_vector` and one `sparse_vector` field, and at most 100 `full_text_search` fields. Metadata used for filtering is not declared in the schema; it is indexed automatically from the documents you upsert.
+        At least one of `dense_vector`, `sparse_vector`, or a `string` field with `full_text_search`, `embed`, or `sparse_embed` must be present; an empty `fields` map is rejected. An index has one dense vector slot and one sparse vector slot: at most one field may be a `dense_vector` field or carry `embed`, and at most one may be a `sparse_vector` field or carry `sparse_embed`. At most 100 `full_text_search` fields. Metadata used for filtering is not declared in the schema; it is indexed automatically from the documents you upsert.
       type: object
       properties:
         fields:
           description: |-
             A map of field names to their configurations. Field names must be unique, non-empty strings of at most 64 bytes and must not start with `$`, which introduces a filter operator.
 
-            Names starting with `_` are reserved: this covers `_id`, `_values`, `_sparse_values`, and every other underscore-prefixed name. Two reserved names are accepted, and only as the whole schema: `_values` (type `dense_vector`) and/or `_sparse_values` (type `sparse_vector`) with no other fields. Such a schema creates a classic vector index, which is read and written through the vectors API rather than the documents API — the same index that earlier API versions created from `dimension`, `metric`, and `vector_type`. Reserved fields do not accept a `description`. Any other field named with a leading `_`, or a reserved field combined with other fields, is rejected.
+            Names starting with `_` are reserved: this covers `_id`, `_values`, `_sparse_values`, and every other underscore-prefixed name. Two reserved names are accepted, and only as the whole schema: `_values` (type `dense_vector`) and/or `_sparse_values` (type `sparse_vector`) with no other fields. Such a schema creates a classic vector index, which is read and written through the vectors API rather than the Documents API — the same index that earlier API versions created from `dimension`, `metric`, and `vector_type`. Reserved fields do not accept a `description`. Any other field named with a leading `_`, or a reserved field combined with other fields, is rejected.
           type: object
           additionalProperties:
             $ref: '#/components/schemas/CreateIndexSchemaField'
@@ -3771,12 +3855,12 @@ components:
 
         - `dense_vector`: Fixed-dimension floating-point vectors for ANN search.
         - `sparse_vector`: Sparse vectors for keyword or hybrid search.
-        - `string` with a `full_text_search` object: String field for full-text search.
+        - `string` with `full_text_search`, `embed`, and/or `sparse_embed`: String field searched by full-text search, or by dense or sparse similarity over embeddings Pinecone derives from its text.
 
         Other field types seen in `IndexSchemaField` responses cannot be declared here:
 
-        - `semantic_text` cannot be declared in a schema. Create an index with an integrated embedding model through the create-for-model operation instead; it appears as a `semantic_text` field when the index is described.
-        - `float` (also spelled `number`), `boolean`, `string_list`, and `string` without `full_text_search` are metadata types and are rejected. Include the values as document metadata and they are indexed for filtering automatically.
+        - `semantic_text` is rejected. It is how a legacy integrated index created via create-for-model describes its embedded text field. To enable integrated embedding on a field of a new document index, declare a `string` field with `embed` or `sparse_embed`.
+        - `float` (also spelled `number`), `boolean`, `string_list`, and a `string` field with none of `full_text_search`, `embed`, or `sparse_embed` are metadata types and are rejected. Include the values as document metadata and they are indexed for filtering automatically.
 
         Every field accepts an optional `description` of at most 256 bytes.
       discriminator:
@@ -3789,6 +3873,35 @@ components:
       - $ref: '#/components/schemas/DenseVectorField'
       - $ref: '#/components/schemas/SparseVectorField'
       - $ref: '#/components/schemas/StringField'
+    CreateSparseEmbedConfig:
+      example:
+        model: pinecone-sparse-english-v0
+      description: |-
+        Learned-sparse embedding configuration for a `string` field. Pinecone embeds the field's text with a hosted sparse embedding model when documents are upserted or updated, and embeds the query text with the same model when a search scores the field with a `sparse_embed` scoring method.
+
+        Every key is optional; `{}` selects the default model. Sparse embeddings have no dimension or metric, and `dimension` or `metric` is rejected here. The resolved configuration is returned when the index is described. The configuration is fixed at creation and cannot be changed afterwards.
+
+        A `sparse_embed` field occupies the index's single sparse vector slot, so it cannot be combined with a `sparse_vector` field or with `sparse_embed` on another field.
+      type: object
+      properties:
+        model:
+          example: pinecone-sparse-english-v0
+          description: |-
+            The name of a hosted sparse embedding model. Defaults to `pinecone-sparse-english-v0`. A dense model is rejected; declare it under `embed` instead.
+
+            Refer to the [model guide](https://docs.pinecone.io/guides/index-data/create-an-index#embedding-models) for available models.
+          type: string
+        write_parameters:
+          example:
+            truncate: END
+          description: Model-specific parameters applied when embedding document text, such as `truncate`. Validated against the model; omitted parameters take the model's defaults. The resolved parameters are returned when the index is described.
+          type: object
+        read_parameters:
+          example:
+            truncate: END
+          description: Model-specific parameters applied when embedding search query text, such as `truncate`. Validated against the model; omitted parameters take the model's defaults. The resolved parameters are returned when the index is described.
+          type: object
+      additionalProperties: false
     DeletionProtection:
       description: |-
         Whether [deletion protection](http://docs.pinecone.io/guides/manage-data/manage-indexes#configure-deletion-protection) is enabled/disabled for the index.
@@ -3975,16 +4088,17 @@ components:
             state: Ready
         schema:
           fields:
-            embedding:
-              dimension: 1536
-              metric: cosine
-              type: dense_vector
             title:
               full_text_search:
                 language: en
                 stemming: false
                 stop_words: false
+              store_text: true
               type: string
+            your_vector:
+              dimension: 1536
+              metric: cosine
+              type: dense_vector
         status:
           ready: true
           state: Ready
@@ -4066,17 +4180,27 @@ components:
     IndexSchema:
       example:
         fields:
-          embedding:
-            dimension: 1536
-            metric: cosine
-            type: dense_vector
+          body:
+            embed:
+              dimension: 1024
+              metric: cosine
+              model: llama-text-embed-v2
+            full_text_search:
+              language: en
+              stemming: false
+              stop_words: false
+            sparse_embed:
+              model: pinecone-sparse-english-v0
+            store_text: true
+            type: string
           title:
             full_text_search:
               language: en
               stemming: false
               stop_words: false
+            store_text: true
             type: string
-      description: The schema of a Pinecone index. The schema defines the typed fields that documents in the index can contain, including vector fields, semantic text fields, and metadata fields.
+      description: The schema of a Pinecone index. The schema defines the typed fields that documents in the index can contain, including vector fields, string fields searched by full-text search or by embeddings, and metadata fields.
       type: object
       properties:
         fields:
@@ -4097,8 +4221,8 @@ components:
 
         - `dense_vector`: Fixed-dimension floating-point vectors for ANN search.
         - `sparse_vector`: Sparse vectors for keyword or hybrid search.
-        - `semantic_text`: Text field backed by an integrated embedding model.
-        - `string`: String field for full-text search or metadata filtering.
+        - `semantic_text`: The embedded text field of a legacy integrated index created via create-for-model.
+        - `string`: String field for full-text search, integrated embedding (`embed` / `sparse_embed`), or metadata filtering.
         - `string_list`: String array field.
         - `float`: Numeric field.
         - `integer`: Legacy numeric field from older indexes (pre-dating float normalization). Will not appear in new indexes.
@@ -4248,7 +4372,7 @@ components:
             type: semantic_text
             write_parameters:
               input_type: passage
-      description: Schema updates to apply to an existing index. Only `semantic_text` field parameters can be updated after index creation. The model itself cannot be changed once set; only `write_parameters` and `read_parameters` may be updated if the model stays the same.
+      description: Schema updates to apply to an existing index. Only `semantic_text` field parameters, on a legacy integrated index created via create-for-model, can be updated after index creation. The model itself cannot be changed once set; only `write_parameters` and `read_parameters` may be updated if the model stays the same. The `embed` and `sparse_embed` configurations of a `string` field are fixed at creation and cannot be updated.
       type: object
       properties:
         fields:
@@ -4530,15 +4654,88 @@ components:
           type: string
       required:
       - state
+    ResponseEmbedConfig:
+      example:
+        dimension: 1024
+        metric: cosine
+        model: llama-text-embed-v2
+        read_parameters:
+          truncate: END
+        write_parameters:
+          truncate: END
+      description: 'The dense embedding configuration of a `string` field, as resolved when the index was created: the values set in the create request, with every omitted one filled from the model''s defaults. Present when the field was created with `embed`.'
+      type: object
+      properties:
+        model:
+          example: llama-text-embed-v2
+          description: The hosted dense embedding model that embeds the field's text and the query text of `embed` scoring methods.
+          type: string
+        dimension:
+          example: 1024
+          description: The dimension of the embedding vectors.
+          type: integer
+          format: int32
+        metric:
+          example: cosine
+          description: |-
+            The distance metric used for similarity search.
+
+            Possible values: `cosine`, `dotproduct`, or `euclidean`.
+          x-enum:
+          - cosine
+          - dotproduct
+          - euclidean
+          type: string
+        write_parameters:
+          example:
+            truncate: END
+          description: 'The model-specific parameters applied when embedding document text, as resolved at creation: the parameters set in the create request merged with the model''s defaults.'
+          type: object
+        read_parameters:
+          example:
+            truncate: END
+          description: 'The model-specific parameters applied when embedding the query text of `embed` scoring methods, as resolved at creation: the parameters set in the create request merged with the model''s defaults.'
+          type: object
+      required:
+      - model
+      - dimension
+      - metric
+    ResponseSparseEmbedConfig:
+      example:
+        model: pinecone-sparse-english-v0
+        read_parameters:
+          truncate: END
+        write_parameters:
+          truncate: END
+      description: 'The learned-sparse embedding configuration of a `string` field, as resolved when the index was created: the values set in the create request, with every omitted one filled from the model''s defaults. Present when the field was created with `sparse_embed`. Sparse embeddings have no dimension or metric.'
+      type: object
+      properties:
+        model:
+          example: pinecone-sparse-english-v0
+          description: The hosted sparse embedding model that embeds the field's text and the query text of `sparse_embed` scoring methods.
+          type: string
+        write_parameters:
+          example:
+            truncate: END
+          description: 'The model-specific parameters applied when embedding document text, as resolved at creation: the parameters set in the create request merged with the model''s defaults.'
+          type: object
+        read_parameters:
+          example:
+            truncate: END
+          description: 'The model-specific parameters applied when embedding the query text of `sparse_embed` scoring methods, as resolved at creation: the parameters set in the create request merged with the model''s defaults.'
+          type: object
+      required:
+      - model
     ResponseStringField:
       example:
         full_text_search:
           language: en
           stemming: false
           stop_words: false
+        store_text: true
         type: string
       title: String
-      description: A string field as returned in index schema responses. String fields configured for full-text search include a `full_text_search` object; string fields used for metadata filtering only include a `filterable` flag.
+      description: A string field as returned in index schema responses. A search field includes one or more of `full_text_search`, `embed`, and `sparse_embed`. A field whose text is stored always reports `full_text_search`, with its resolved settings, including when it was enabled by default. A string field used for metadata only includes a `filterable` flag instead.
       type: object
       properties:
         type:
@@ -4590,8 +4787,16 @@ components:
           - stemming
           - stop_words
           additionalProperties: false
+        store_text:
+          example: true
+          description: Whether the field's text is stored. `true` means the text is stored and indexed for full-text search; `false` means it is embedded without being stored.
+          type: boolean
+        embed:
+          $ref: '#/components/schemas/ResponseEmbedConfig'
+        sparse_embed:
+          $ref: '#/components/schemas/ResponseSparseEmbedConfig'
         filterable:
-          description: Whether this field is indexed for metadata filtering.
+          description: Whether this field is indexed for metadata filtering. Present only on a string field with no search configuration.
           type: boolean
       required:
       - type
@@ -4719,7 +4924,10 @@ components:
         model: multilingual-e5-large
         type: semantic_text
       title: Semantic text
-      description: A semantic text field, as returned when describing an index created with an integrated embedding model. Backed by an integrated embedding model that embeds text at write and query time, enabling semantic similarity search without separate embedding calls. Cannot be declared when creating an index; use the create-for-model operation.
+      description: |-
+        The embedded text field of a legacy integrated index created via create-for-model, as returned when the index is described. The index's embedding configuration is reported on the field named by its `field_map`. Legacy integrated indexes require the legacy Records API.
+
+        This is a read-only view: `semantic_text` is rejected when creating an index. A document index reports an integrated-embedding field as a `string` field carrying `embed` or `sparse_embed` instead.
       type: object
       properties:
         type:
@@ -4729,12 +4937,12 @@ components:
           - semantic_text
         description:
           nullable: true
-          description: Optional description for this field, at most 256 bytes. `null` in responses when none was set.
+          description: The field's description, or `null` when none was set.
           type: string
           maxLength: 256
         model:
           example: multilingual-e5-large
-          description: The name of the integrated embedding model to use for this field.
+          description: The hosted embedding model that embeds the field's text.
           type: string
         dimension:
           nullable: true
@@ -4745,7 +4953,7 @@ components:
         metric:
           example: cosine
           description: |-
-            The distance metric used for similarity search. Defaults to the model's preferred metric if not specified.
+            The distance metric the index uses.
 
             Possible values: `cosine`, `dotproduct`, or `euclidean`.
           x-enum:
@@ -4794,7 +5002,18 @@ components:
           language: en
         type: string
       title: String
-      description: A string field configuration for full-text search. The `full_text_search` object is required; a string field without it will be rejected.
+      description: |-
+        A string field configuration. The field must declare at least one search configuration:
+
+        - `full_text_search`: Index the text for full-text search.
+        - `embed`: Integrated embedding with a dense model. Pinecone embeds the text with a hosted dense embedding model.
+        - `sparse_embed`: Integrated embedding with a sparse model. Pinecone embeds the text with a hosted sparse embedding model.
+
+        They can be combined on one field, so the same text can be searched by full-text search, dense similarity, and sparse similarity. A string field with none of them is a metadata field and is rejected; include metadata in the documents you upsert instead.
+
+        By default the field's text is stored, and a stored field is always indexed for full-text search: when `full_text_search` is omitted, it is enabled with default settings. Set `store_text` to `false` to embed the text without storing it.
+
+        Each value is at most 100 KB, whether or not the text is stored.
       type: object
       properties:
         type:
@@ -4851,10 +5070,30 @@ components:
               - max_gram
               additionalProperties: false
           additionalProperties: false
+        store_text:
+          example: true
+          description: |-
+            When `true` (the default), the field's text is stored and the field is indexed for full-text search. Each value is then subject to the full-text limit of 10,000 tokens after tokenization, in addition to the 100 KB limit.
+
+            When `false`, the field's text is embedded and then discarded rather than stored. Such a field must declare `embed` or `sparse_embed`, and cannot declare `full_text_search`. A fetch or search whose `include_fields` names it is rejected with `400`, and it cannot be scored with `text` or `query_string` or matched with `$match_phrase`, `$match_all`, or `$match_any`; searching it with an `embed` or `sparse_embed` scoring method still works.
+
+            Fixed at creation.
+          default: true
+          type: boolean
+        embed:
+          $ref: '#/components/schemas/CreateEmbedConfig'
+        sparse_embed:
+          $ref: '#/components/schemas/CreateSparseEmbedConfig'
       required:
       - type
-      - full_text_search
       additionalProperties: false
+      anyOf:
+      - required:
+        - full_text_search
+      - required:
+        - embed
+      - required:
+        - sparse_embed
     StringListField:
       example:
         filterable: true
@@ -4903,6 +5142,10 @@ components:
     UnauthorizedMessage:
       example: Invalid API key
       description: The plain-text body of a `401` response. Authentication failures are rejected before the request reaches the API, so they carry a short message rather than an `ErrorResponse`.
+      type: string
+    UnprocessableEntityMessage:
+      example: 'Failed to deserialize the JSON body into the target type: missing field `metric` at line 1 column 16'
+      description: The plain-text body of a `422` response. A request body that cannot be deserialized is rejected before the request reaches the API, so it carries the deserializer's message rather than an `ErrorResponse`.
       type: string
     UpdateBackupScheduleRequest:
       description: 'Fields that can be updated on an existing backup schedule. Omitted fields are left unchanged. Re-enabling a disabled schedule (`enabled: true`) enqueues a new backup operation.'

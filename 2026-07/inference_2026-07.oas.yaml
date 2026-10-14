@@ -164,7 +164,7 @@ paths:
       tags:
       - Inference
       summary: List available models
-      description: "List the embedding and reranking models hosted by Pinecone. \n\nYou can use hosted models as an integrated part of Pinecone operations or for standalone embedding and reranking. For more details, see [Vector embedding](https://docs.pinecone.io/guides/index-data/indexing-overview#vector-embedding) and [Rerank results](https://docs.pinecone.io/guides/search/rerank-results)."
+      description: "List the embedding and reranking models hosted by Pinecone. \n\nYou can use hosted models for integrated inference in Pinecone operations, such as integrated-embedding fields in a document index, or for standalone embedding and reranking. For more details, see [Vector embedding](https://docs.pinecone.io/guides/index-data/indexing-overview#vector-embedding) and [Rerank results](https://docs.pinecone.io/guides/search/rerank-results)."
       operationId: list_models
       parameters:
       - in: header
@@ -181,6 +181,7 @@ paths:
         schema:
           description: |-
             Filter models by type.
+
             Possible values: `embed` or `rerank`.
           x-enum:
           - embed
@@ -194,6 +195,7 @@ paths:
         schema:
           description: |-
             Filter models by vector type.
+
             Possible values: `dense` or `sparse`.
           x-enum:
           - dense
@@ -311,7 +313,7 @@ paths:
       tags:
       - Inference
       summary: Describe a model
-      description: "Get a description of a model hosted by Pinecone. \n\nYou can use hosted models as an integrated part of Pinecone operations or for standalone embedding and reranking. For more details, see [Vector embedding](https://docs.pinecone.io/guides/index-data/indexing-overview#vector-embedding) and [Rerank results](https://docs.pinecone.io/guides/search/rerank-results)."
+      description: "Get a description of a model hosted by Pinecone. \n\nYou can use hosted models for integrated inference in Pinecone operations, such as integrated-embedding fields in a document index, or for standalone embedding and reranking. For more details, see [Vector embedding](https://docs.pinecone.io/guides/index-data/indexing-overview#vector-embedding) and [Rerank results](https://docs.pinecone.io/guides/search/rerank-results)."
       operationId: get_model
       parameters:
       - in: header
@@ -561,6 +563,7 @@ components:
             code:
               description: |-
                 The error code.
+
                 Possible values: `OK`, `UNKNOWN`, `INVALID_ARGUMENT`, `DEADLINE_EXCEEDED`, `QUOTA_EXCEEDED`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `UNAUTHENTICATED`, `RESOURCE_EXHAUSTED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, `DATA_LOSS`, or `FORBIDDEN`.
               x-enum:
               - OK
@@ -674,6 +677,7 @@ components:
     ModelInfoMetric:
       description: |-
         A distance metric that the embedding model supports for similarity searches.
+
         Possible values: `cosine`, `euclidean`, or `dotproduct`.
       x-enum:
       - cosine

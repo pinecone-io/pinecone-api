@@ -484,6 +484,7 @@ components:
             code:
               description: |-
                 The code of the error.
+
                 Possible values: `OK`, `UNKNOWN`, `INVALID_ARGUMENT`, `DEADLINE_EXCEEDED`, `QUOTA_EXCEEDED`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `UNAUTHENTICATED`, `RESOURCE_EXHAUSTED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, `DATA_LOSS`, `FORBIDDEN`, `UNPROCESSABLE_ENTITY`, or `PAYMENT_REQUIRED`.
               x-enum:
               - OK
@@ -598,6 +599,7 @@ components:
             state:
               description: |-
                 The state of the workspace.
+
                 Possible values: `Initializing`, `InitializationFailed`, `Ready`, or `Terminating`.
               x-enum:
               - Initializing

@@ -104,6 +104,7 @@ components:
             code:
               description: |-
                 The error code.
+
                 Possible values: `OK`, `UNKNOWN`, `UNAUTHENTICATED`, or `TOO_MANY_REQUESTS`.
               x-enum:
               - OK

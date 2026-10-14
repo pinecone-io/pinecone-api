@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Pinecone Admin API
   description: |
-    Provides an API for managing a Pinecone organization and its resources, including projects, API keys, organization users and invites, service accounts, and role bindings.
+    Provides an API for managing a Pinecone organization and its resources, including projects, API keys, organization users and invites, service accounts, role bindings, and cost usage exports.
   contact:
     name: Pinecone Support
     url: https://support.pinecone.io
@@ -2599,6 +2599,7 @@ paths:
           example: service_account
           description: |-
             The kind of principal that receives permissions from a role binding.
+
             Possible values: `user`, `service_account`, `api_key`, `invite`.
           x-enum:
           - user
@@ -2620,6 +2621,7 @@ paths:
           example: project
           description: |-
             The kind of resource scope a role binding applies to.
+
             Possible values: `organization`, `project`.
           x-enum:
           - organization
@@ -3134,6 +3136,602 @@ paths:
                       code: UNKNOWN
                       message: Internal server error
                     status: 500
+  /admin/cost-usage-exports:
+    get:
+      tags:
+      - Cost Usage Exports
+      summary: List cost usage exports
+      description: |
+        List the cost usage exports belonging to your organization, newest first.
+
+        List items never carry a download link: `download_url` and `download_url_expires_at` are always `null` here. Request a single export to generate one.
+      operationId: list_cost_usage_exports
+      parameters:
+      - in: header
+        name: X-Pinecone-Api-Version
+        description: Required date-based version header
+        required: true
+        schema:
+          default: 2026-07
+          type: string
+        style: simple
+      - in: query
+        name: status
+        description: 'Filter by status. Supply a comma-separated list to match any of several statuses: `status=Pending,InProgress` returns the export that is running now, if there is one.'
+        schema:
+          type: array
+          items:
+            example: Completed
+            description: |-
+              Status of a cost usage export. `Pending` and `InProgress` mean the job is still running; `Completed` and `Failed` are terminal and never change afterwards.
+              Possible values: `Pending`, `InProgress`, `Completed`, or `Failed`.
+            x-enum:
+            - Pending
+            - InProgress
+            - Completed
+            - Failed
+            type: string
+        example:
+        - Pending
+        - InProgress
+        explode: false
+        style: form
+      - in: query
+        name: limit
+        description: The number of results to return per page. When omitted, the server defaults to 100. Out-of-range values return `400 OUT_OF_RANGE`.
+        schema:
+          default: 100
+          type: integer
+          minimum: 1
+          maximum: 100
+        style: form
+      - in: query
+        name: paginationToken
+        description: Cursor from `pagination.next` of a prior response. Must be reused with the same query context (path parameters, filters, and `limit`).
+        schema:
+          type: string
+        style: form
+      responses:
+        '200':
+          description: A paginated list of cost usage exports. An export outlives its file, so most items are `Completed` with `file_expired` set to `true`; check that field, not `status`, to find the exports that can still be downloaded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CostUsageExportList'
+              examples:
+                recent-exports:
+                  summary: Recent exports, newest first
+                  value:
+                    data:
+                    - created_at: 2026-09-02T14:31:07Z
+                      data_available_through: 2026-08-31
+                      download_url: null
+                      download_url_expires_at: null
+                      error: null
+                      file_expired: false
+                      file_expires_at: 2026-09-04T14:35:52Z
+                      finished_at: 2026-09-02T14:35:52Z
+                      format: zip
+                      id: 9f2c1a4e-8b3d-4c5f-a1b2-c3d4e5f6a7b8
+                      period_end: 2026-09-01
+                      period_start: 2026-08-01
+                      row_count: 48213
+                      size_bytes: 4183902
+                      started_at: 2026-09-02T14:31:19Z
+                      status: Completed
+                      updated_at: 2026-09-02T14:36:11Z
+                    - created_at: 2026-08-20T09:10:22Z
+                      data_available_through: 2026-08-18
+                      download_url: null
+                      download_url_expires_at: null
+                      error: null
+                      file_expired: true
+                      file_expires_at: 2026-08-22T09:14:38Z
+                      finished_at: 2026-08-20T09:14:38Z
+                      format: zip
+                      id: 4c7b0d92-1e5a-4f83-9c21-7ab6d4e08f31
+                      period_end: 2026-08-01
+                      period_start: 2026-07-01
+                      row_count: 46102
+                      size_bytes: 3998214
+                      started_at: 2026-08-20T09:10:31Z
+                      status: Completed
+                      updated_at: 2026-08-22T09:14:38Z
+                    pagination:
+                      next: eyJsYXN0X2lkIjoiNGM3YjBkOTIifQ==
+                running-export:
+                  summary: Filtered to the export running now
+                  value:
+                    data:
+                    - created_at: 2026-09-02T14:31:07Z
+                      data_available_through: null
+                      download_url: null
+                      download_url_expires_at: null
+                      error: null
+                      file_expired: false
+                      file_expires_at: null
+                      finished_at: null
+                      format: zip
+                      id: 9f2c1a4e-8b3d-4c5f-a1b2-c3d4e5f6a7b8
+                      period_end: 2026-09-01
+                      period_start: 2026-08-01
+                      row_count: null
+                      size_bytes: null
+                      started_at: 2026-09-02T14:31:19Z
+                      status: InProgress
+                      updated_at: 2026-09-02T14:31:19Z
+                    pagination: null
+                no-exports:
+                  summary: No exports yet
+                  value:
+                    data: []
+                    pagination: null
+        '400':
+          description: Bad request. The `status` filter, `limit`, or `paginationToken` was not usable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unknown-status:
+                  summary: Status filter is not a known status
+                  value:
+                    error:
+                      code: INVALID_ARGUMENT
+                      message: Unknown status 'Running'. Valid values are Pending, InProgress, Completed, Failed. Omit the parameter to list every status.
+                    status: 400
+                stale-pagination-token:
+                  summary: Pagination token is invalid or expired
+                  value:
+                    error:
+                      code: INVALID_ARGUMENT
+                      message: Invalid pagination token
+                    status: 400
+        '401':
+          description: 'Unauthorized. Possible causes: Invalid API key.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unauthorized:
+                  summary: Unauthorized
+                  value:
+                    error:
+                      code: UNAUTHENTICATED
+                      message: Invalid API key.
+                    status: 401
+        '403':
+          description: Forbidden. Either the service account lacks the permission, or the organization's plan does not include this feature.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                missing-permission:
+                  summary: Service account lacks the permission
+                  value:
+                    error:
+                      code: PERMISSION_DENIED
+                      message: This service account cannot read cost usage exports. Grant it the OrgOwner or OrgBillingAdmin role.
+                    status: 403
+                plan-not-entitled:
+                  summary: Plan does not include cost usage exports
+                  value:
+                    error:
+                      code: PERMISSION_DENIED
+                      message: Cost usage exports are available to organizations on the Enterprise plan.
+                    status: 403
+        4XX:
+          description: Unexpected error on request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                internal-server-error:
+                  summary: Internal server error
+                  value:
+                    error:
+                      code: UNKNOWN
+                      message: Internal server error
+                    status: 500
+    post:
+      tags:
+      - Cost Usage Exports
+      summary: Create a cost usage export
+      description: |
+        Start an asynchronous export of an organization's cost usage data. Only one export can run at a time and only a limited number of exports can be triggered per hour. The generated file is kept for two days.
+      operationId: create_cost_usage_export
+      parameters:
+      - in: header
+        name: X-Pinecone-Api-Version
+        description: Required date-based version header
+        required: true
+        schema:
+          default: 2026-07
+          type: string
+        style: simple
+      requestBody:
+        description: The window of usage to cover. Omit the body to export the trailing 30 complete days.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCostUsageExportRequest'
+            examples:
+              default-window:
+                summary: Trailing 30 complete days
+                value: {}
+              explicit-window:
+                summary: A single calendar month
+                value:
+                  period_end: 2026-09-01
+                  period_start: 2026-08-01
+      responses:
+        '202':
+          description: The export was accepted and durably recorded. It has not run yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CostUsageExport'
+              examples:
+                accepted:
+                  summary: Export accepted
+                  value:
+                    created_at: 2026-09-02T14:31:07Z
+                    data_available_through: null
+                    download_url: null
+                    download_url_expires_at: null
+                    error: null
+                    file_expired: false
+                    file_expires_at: null
+                    finished_at: null
+                    format: zip
+                    id: 9f2c1a4e-8b3d-4c5f-a1b2-c3d4e5f6a7b8
+                    period_end: 2026-09-01
+                    period_start: 2026-08-01
+                    row_count: null
+                    size_bytes: null
+                    started_at: null
+                    status: Pending
+                    updated_at: 2026-09-02T14:31:07Z
+        '400':
+          description: Bad request. The body could not be read, or the window was malformed, half-specified, or outside the range that can be exported.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unreadable-body:
+                  summary: Body is not valid JSON for this endpoint
+                  value:
+                    error:
+                      code: INVALID_ARGUMENT
+                      message: Supply period_start and period_end as YYYY-MM-DD dates, or omit the body to export the trailing 30 days.
+                    status: 400
+                half-specified-window:
+                  summary: Only one bound supplied
+                  value:
+                    error:
+                      code: INVALID_ARGUMENT
+                      message: period_start was provided without period_end. Provide both dates, or omit both to export the trailing 30 days.
+                    status: 400
+                inverted-window:
+                  summary: Start date is not earlier than the end date
+                  value:
+                    error:
+                      code: INVALID_ARGUMENT
+                      message: period_start 2026-09-01 must be earlier than period_end 2026-08-01. period_end is exclusive.
+                    status: 400
+                window-too-old:
+                  summary: Start date beyond the lookback limit
+                  value:
+                    error:
+                      code: OUT_OF_RANGE
+                      message: period_start 2025-01-01 is earlier than the 365-day lookback limit. The earliest available date is 2025-09-02.
+                    status: 400
+                window-in-the-future:
+                  summary: End date later than today
+                  value:
+                    error:
+                      code: OUT_OF_RANGE
+                      message: period_end 2027-01-01 is in the future. period_end is exclusive, so the latest value it can take is today, 2026-10-01.
+                    status: 400
+        '401':
+          description: 'Unauthorized. Possible causes: Invalid API key.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unauthorized:
+                  summary: Unauthorized
+                  value:
+                    error:
+                      code: UNAUTHENTICATED
+                      message: Invalid API key.
+                    status: 401
+        '403':
+          description: Forbidden. Either the service account lacks the permission, or the organization's plan does not include this feature. Both carry `PERMISSION_DENIED`, so the message is what tells them apart.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                missing-permission:
+                  summary: Service account lacks the permission
+                  value:
+                    error:
+                      code: PERMISSION_DENIED
+                      message: This service account cannot create cost usage exports. Grant it the OrgOwner or OrgBillingAdmin role.
+                    status: 403
+                plan-not-entitled:
+                  summary: Plan does not include cost usage exports
+                  value:
+                    error:
+                      code: PERMISSION_DENIED
+                      message: Cost usage exports are available to organizations on the Enterprise plan.
+                    status: 403
+        '409':
+          description: Conflict. The organization already has an export running. Poll that one instead of starting another.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                export-already-running:
+                  summary: An export is already running
+                  value:
+                    error:
+                      code: ALREADY_EXISTS
+                      message: Export 9f2c1a4e-8b3d-4c5f-a1b2-c3d4e5f6a7b8 is already running for this organization.
+                    status: 409
+        '429':
+          description: Rate limit exceeded. The organization has started the maximum number of exports for the trailing hour.
+          headers:
+            Retry-After:
+              description: Seconds to wait before creating another export.
+              style: simple
+              schema:
+                example: 3600
+                type: integer
+                format: int32
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                rate-limited:
+                  summary: Hourly creation limit reached
+                  value:
+                    error:
+                      code: RESOURCE_EXHAUSTED
+                      message: Export creation is limited to 5 per hour per organization. Retry after 3600 seconds.
+                    status: 429
+        4XX:
+          description: Unexpected error on request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                internal-server-error:
+                  summary: Internal server error
+                  value:
+                    error:
+                      code: UNKNOWN
+                      message: Internal server error
+                    status: 500
+  /admin/cost-usage-exports/{cost_usage_export_id}:
+    get:
+      tags:
+      - Cost Usage Exports
+      summary: Get cost usage export details
+      description: |
+        Get the state of a cost usage export, and a link to download its file once the export has completed. A fresh signed link, valid for one hour, is generated on each read.
+      operationId: fetch_cost_usage_export
+      parameters:
+      - in: header
+        name: X-Pinecone-Api-Version
+        description: Required date-based version header
+        required: true
+        schema:
+          default: 2026-07
+          type: string
+        style: simple
+      - in: path
+        name: cost_usage_export_id
+        description: Cost usage export ID
+        required: true
+        schema:
+          type: string
+          format: uuid
+        style: simple
+      responses:
+        '200':
+          description: The state of the export, and a download link once it has completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CostUsageExport'
+              examples:
+                in-progress:
+                  summary: Export is running
+                  value:
+                    created_at: 2026-09-02T14:31:07Z
+                    data_available_through: null
+                    download_url: null
+                    download_url_expires_at: null
+                    error: null
+                    file_expired: false
+                    file_expires_at: null
+                    finished_at: null
+                    format: zip
+                    id: 9f2c1a4e-8b3d-4c5f-a1b2-c3d4e5f6a7b8
+                    period_end: 2026-09-01
+                    period_start: 2026-08-01
+                    row_count: null
+                    size_bytes: null
+                    started_at: 2026-09-02T14:31:19Z
+                    status: InProgress
+                    updated_at: 2026-09-02T14:31:19Z
+                completed:
+                  summary: Export is ready to download
+                  value:
+                    created_at: 2026-09-02T14:31:07Z
+                    data_available_through: 2026-08-31
+                    download_url: https://storage.googleapis.com/example-bucket/cost_usage_exports/export.zip?X-Goog-Expires=3600&X-Goog-Signature=abc123
+                    download_url_expires_at: 2026-09-02T15:36:11Z
+                    error: null
+                    file_expired: false
+                    file_expires_at: 2026-09-04T14:35:52Z
+                    finished_at: 2026-09-02T14:35:52Z
+                    format: zip
+                    id: 9f2c1a4e-8b3d-4c5f-a1b2-c3d4e5f6a7b8
+                    period_end: 2026-09-01
+                    period_start: 2026-08-01
+                    row_count: 48213
+                    size_bytes: 4183902
+                    started_at: 2026-09-02T14:31:19Z
+                    status: Completed
+                    updated_at: 2026-09-02T14:36:11Z
+                expired:
+                  summary: Export succeeded, but its file has been removed
+                  value:
+                    created_at: 2026-08-20T14:31:07Z
+                    data_available_through: 2026-08-31
+                    download_url: null
+                    download_url_expires_at: null
+                    error: null
+                    file_expired: true
+                    file_expires_at: 2026-08-22T14:35:52Z
+                    finished_at: 2026-08-20T14:35:52Z
+                    format: zip
+                    id: 9f2c1a4e-8b3d-4c5f-a1b2-c3d4e5f6a7b8
+                    period_end: 2026-09-01
+                    period_start: 2026-08-01
+                    row_count: 48213
+                    size_bytes: 4183902
+                    started_at: 2026-08-20T14:31:19Z
+                    status: Completed
+                    updated_at: 2026-08-22T14:35:52Z
+                failed:
+                  summary: Export failed
+                  value:
+                    created_at: 2026-09-02T14:31:07Z
+                    data_available_through: null
+                    download_url: null
+                    download_url_expires_at: null
+                    error:
+                      code: DEADLINE_EXCEEDED
+                      message: The export did not finish within the time budget. Create a new export, or request a shorter window.
+                    file_expired: false
+                    file_expires_at: null
+                    finished_at: 2026-09-02T14:58:03Z
+                    format: zip
+                    id: 9f2c1a4e-8b3d-4c5f-a1b2-c3d4e5f6a7b8
+                    period_end: 2026-09-01
+                    period_start: 2026-08-01
+                    row_count: null
+                    size_bytes: null
+                    started_at: 2026-09-02T14:31:19Z
+                    status: Failed
+                    updated_at: 2026-09-02T14:58:03Z
+        '401':
+          description: 'Unauthorized. Possible causes: Invalid API key.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unauthorized:
+                  summary: Unauthorized
+                  value:
+                    error:
+                      code: UNAUTHENTICATED
+                      message: Invalid API key.
+                    status: 401
+        '403':
+          description: Forbidden. Either the service account lacks the permission, or the organization's plan does not include this feature.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                missing-permission:
+                  summary: Service account lacks the permission
+                  value:
+                    error:
+                      code: PERMISSION_DENIED
+                      message: This service account cannot read cost usage exports. Grant it the OrgOwner or OrgBillingAdmin role.
+                    status: 403
+                plan-not-entitled:
+                  summary: Plan does not include cost usage exports
+                  value:
+                    error:
+                      code: PERMISSION_DENIED
+                      message: Cost usage exports are available to organizations on the Enterprise plan.
+                    status: 403
+        '404':
+          description: Not found. The identifier does not name an export belonging to this organization. The same response is returned whether the export is unknown, malformed, or owned by another organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unknown-export:
+                  summary: No such export
+                  value:
+                    error:
+                      code: NOT_FOUND
+                      message: Cost Usage Export 9f2c1a4e-8b3d-4c5f-a1b2-c3d4e5f6a7b8 not found
+                    status: 404
+        4XX:
+          description: Unexpected error on request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                internal-server-error:
+                  summary: Internal server error
+                  value:
+                    error:
+                      code: UNKNOWN
+                      message: Internal server error
+                    status: 500
+        '503':
+          description: The download link could not be signed. The export itself is unaffected, so retry the read rather than creating another export.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                signing-unavailable:
+                  summary: Signing the download link failed
+                  value:
+                    error:
+                      code: SERVICE_UNAVAILABLE
+                      message: The download link could not be generated. Retry the request; if it keeps failing, contact support.
+                    status: 503
 components:
   schemas:
     APIKey:
@@ -3158,6 +3756,7 @@ components:
             example: ProjectEditor
             description: |-
               A role that can be assigned to an API key.
+
               Possible values: `ProjectEditor`, `ProjectViewer`, `ControlPlaneEditor`, `ControlPlaneViewer`, `DataPlaneEditor`, or `DataPlaneViewer`.
             x-enum:
             - ProjectEditor
@@ -3186,6 +3785,188 @@ components:
       required:
       - key
       - value
+    CostUsageExport:
+      description: The CostUsageExport describes an asynchronous job that produces a cost and usage file for an organization, together with the link used to download that file. The file holds cost records that follow the FOCUS v1.4 Cost and Usage dataset.
+      type: object
+      properties:
+        id:
+          example: 9f2c1a4e-8b3d-4c5f-a1b2-c3d4e5f6a7b8
+          description: Unique identifier for the export. Use it to poll for completion, and to identify the export when contacting Pinecone Support.
+          type: string
+          format: uuid
+        status:
+          example: Completed
+          description: |-
+            Status of a cost usage export. `Pending` and `InProgress` mean the job is still running; `Completed` and `Failed` are terminal and never change afterwards.
+            Possible values: `Pending`, `InProgress`, `Completed`, or `Failed`.
+          x-enum:
+          - Pending
+          - InProgress
+          - Completed
+          - Failed
+          type: string
+        format:
+          example: zip
+          description: |-
+            Encoding of the generated file. `zip` is a zip archive holding the cost records as one or more CSV files whose columns follow the FOCUS v1.4 Cost and Usage dataset, alongside a `manifest.json` describing the archive. Each CSV starts with a header line and holds at most 800,000 rows, so larger exports are split across several files, named `part-1-of-3.csv` through `part-3-of-3.csv` and ordered by those names.
+            Every CSV carries these 45 columns, in this order: `x_OrganizationId`, `SubAccountId`, `ResourceName`, `ResourceType`, `ChargePeriodStart`, `ChargePeriodEnd`, `BillingPeriodStart`, `BillingPeriodEnd`, `SkuId`, `ServiceName`, `PricingQuantity`, `PricingUnit`, `ConsumedQuantity`, `ConsumedUnit`, `ListUnitPrice`, `ListCost`, `ContractedUnitPrice`, `ContractedCost`, `EffectiveCost`, `BilledCost`, `BillingCurrency`, `PricingCategory`, `ChargeCategory`, `ChargeClass`, `ChargeFrequency`, `ServiceCategory`, `ServiceSubcategory`, `RegionId`, `RegionName`, `HostProviderName`, `ServiceProviderName`, `InvoiceIssuerName`, `InvoiceId`, `BillingAccountId`, `BillingAccountName`, `BillingAccountType`, `SubAccountName`, `SubAccountType`, `ResourceId`, `SkuPriceId`, `SkuMeter`, `ChargeDescription`, `x_CloudId`, `Tags`, `x_ProjectMetadata`.
+            Columns prefixed with `x_` are Pinecone extensions, which is how FOCUS requires a provider to name a column the specification does not define. `SubAccountId` and `SubAccountName` identify the Pinecone project, and `BillingAccountId` identifies the organization that is invoiced.
+            Rows are ordered by `ChargePeriodStart`, `SubAccountName`, `ResourceName`, `ChargeDescription`, `SkuId`, `ResourceId`, across the archive as a whole rather than within each file. `InvoiceId` is provisional while its billing period is still open, so it may change for a period that has not yet closed.
+            Possible values: `zip`.
+          x-enum:
+          - zip
+          type: string
+        period_start:
+          example: 2026-08-01
+          description: First day of usage covered by the export, as a UTC calendar day. This bound is inclusive.
+          type: string
+          format: date
+        period_end:
+          example: 2026-09-01
+          description: Day after the last day of usage covered by the export, as a UTC calendar day. This bound is exclusive.
+          type: string
+          format: date
+        data_available_through:
+          nullable: true
+          example: 2026-08-31
+          description: Last day for which the billing warehouse holds complete data, recorded when the export runs to describe the contents of the generated file. `null` until then. Cost data lags by roughly two days.
+          type: string
+          format: date
+        row_count:
+          nullable: true
+          example: 48213
+          description: Number of line items across all CSV files in the archive, excluding header lines.
+          type: integer
+          format: int64
+        size_bytes:
+          nullable: true
+          example: 4183902
+          description: Length of the zip archive, in bytes.
+          type: integer
+          format: int64
+        download_url:
+          nullable: true
+          example: https://storage.googleapis.com/example-bucket/cost_usage_exports/export.zip?X-Goog-Expires=3600
+          description: 'Signed link to the generated file, generated fresh each time a single export is read and valid for one hour. Treat the link as a secret: anyone holding it can download the file. Do not store it or pass it between systems; read the export again for a new link. Always `null` in list responses.'
+          type: string
+          format: uri
+        download_url_expires_at:
+          nullable: true
+          example: 2026-09-02T15:36:11Z
+          description: 'When `download_url` stops working: one hour after the link was generated, or `file_expires_at`, whichever comes first. Read the export again for a new link. Always `null` in list responses.'
+          type: string
+          format: date-time
+        file_expires_at:
+          nullable: true
+          example: 2026-09-04T14:35:52Z
+          description: When the generated file is deleted, two days after the export finished. The file cannot be re-delivered afterwards; create another export instead.
+          type: string
+          format: date-time
+        file_expired:
+          example: false
+          description: 'Whether the generated file has been deleted. Check this rather than `status`: a `Completed` export whose file has expired can no longer be downloaded.'
+          type: boolean
+        error:
+          $ref: '#/components/schemas/CostUsageExportError'
+        created_at:
+          example: 2026-09-02T14:31:07Z
+          description: When the export was accepted.
+          type: string
+          format: date-time
+        started_at:
+          nullable: true
+          example: 2026-09-02T14:31:19Z
+          description: When the export job began running.
+          type: string
+          format: date-time
+        finished_at:
+          nullable: true
+          example: 2026-09-02T14:35:52Z
+          description: When the export job finished running, either successfully or with an error.
+          type: string
+          format: date-time
+        updated_at:
+          example: 2026-09-02T14:35:52Z
+          description: When the export was last updated.
+          type: string
+          format: date-time
+      required:
+      - id
+      - status
+      - format
+      - period_start
+      - period_end
+      - file_expired
+      - created_at
+      - updated_at
+    CostUsageExportError:
+      nullable: true
+      description: Why an export failed.
+      type: object
+      properties:
+        code:
+          example: DEADLINE_EXCEEDED
+          description: |-
+            Machine-readable classification of the failure. `DEADLINE_EXCEEDED` means the export ran out of time and a shorter window may succeed; `INTERNAL` covers every other failure and is worth retrying once.
+            Possible values: `DEADLINE_EXCEEDED` or `INTERNAL`.
+          x-enum:
+          - DEADLINE_EXCEEDED
+          - INTERNAL
+          type: string
+        message:
+          example: The export did not finish within the time budget. Create a new export, or request a shorter window.
+          description: Human-readable explanation of what went wrong and what to try next.
+          type: string
+      required:
+      - code
+      - message
+    CostUsageExportList:
+      example:
+        data:
+        - created_at: 2026-09-02T14:31:07Z
+          data_available_through: 2026-08-31
+          download_url: null
+          download_url_expires_at: null
+          error: null
+          file_expired: false
+          file_expires_at: 2026-09-04T14:35:52Z
+          finished_at: 2026-09-02T14:35:52Z
+          format: zip
+          id: 9f2c1a4e-8b3d-4c5f-a1b2-c3d4e5f6a7b8
+          period_end: 2026-09-01
+          period_start: 2026-08-01
+          row_count: 48213
+          size_bytes: 4183902
+          started_at: 2026-09-02T14:31:19Z
+          status: Completed
+          updated_at: 2026-09-02T14:36:11Z
+        pagination:
+          next: eyJsYXN0X2lkIjoiOWYyYzFhNGUifQ==
+      description: A paginated list of cost usage exports.
+      type: object
+      properties:
+        data:
+          description: The page of cost usage exports, newest first. `download_url` and `download_url_expires_at` are always `null` here; request a single export to get a link.
+          type: array
+          items:
+            $ref: '#/components/schemas/CostUsageExport'
+        pagination:
+          nullable: true
+          description: Cursor envelope for the next page. `null` (or absent) on the final page of results.
+          type: object
+          allOf:
+          - example:
+              next: eyJsYXN0X2lkIjogImluZGV4LTQifQ==
+            description: Pagination metadata for list responses. When `next` is present, pass it as `paginationToken` on the following request.
+            x-component-name: PaginationResponse
+            type: object
+            properties:
+              next:
+                example: eyJsYXN0X2lkIjogImluZGV4LTQifQ==
+                description: Opaque cursor for the next page. Do not parse or construct. Invalid or expired tokens return `400`.
+                type: string
+      required:
+      - data
     CreateAPIKeyRequest:
       type: object
       properties:
@@ -3204,6 +3985,7 @@ components:
             example: ProjectEditor
             description: |-
               A role that can be assigned to an API key.
+
               Possible values: `ProjectEditor`, `ProjectViewer`, `ControlPlaneEditor`, `ControlPlaneViewer`, `DataPlaneEditor`, or `DataPlaneViewer`.
             x-enum:
             - ProjectEditor
@@ -3215,6 +3997,20 @@ components:
             type: string
       required:
       - name
+    CreateCostUsageExportRequest:
+      description: The window of usage to cover, given as a half-open range of UTC calendar days.
+      type: object
+      properties:
+        period_start:
+          example: 2026-08-01
+          description: First day of usage to cover, as a UTC calendar day. This bound is inclusive, and may be no earlier than 365 days before today.
+          type: string
+          format: date
+        period_end:
+          example: 2026-09-01
+          description: Day after the last day of usage to cover, as a UTC calendar day. This bound is exclusive.
+          type: string
+          format: date
     CreateInviteRequest:
       type: object
       properties:
@@ -3260,6 +4056,7 @@ components:
           example: service_account
           description: |-
             The kind of principal that receives permissions from a role binding.
+
             Possible values: `user`, `service_account`, `api_key`, `invite`.
           x-enum:
           - user
@@ -3275,6 +4072,7 @@ components:
           example: project
           description: |-
             The kind of resource scope a role binding applies to.
+
             Possible values: `organization`, `project`.
           x-enum:
           - organization
@@ -3346,7 +4144,10 @@ components:
           type: object
           properties:
             code:
-              description: "The error code.\nPossible values: `OK`, `UNKNOWN`, `INVALID_ARGUMENT`, `DEADLINE_EXCEEDED`, `QUOTA_EXCEEDED`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `UNAUTHENTICATED`, `RESOURCE_EXHAUSTED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, `DATA_LOSS`, `FORBIDDEN`, or `UNPROCESSABLE_ENTITY`.        "
+              description: |-
+                The error code.
+
+                Possible values: `OK`, `UNKNOWN`, `INVALID_ARGUMENT`, `DEADLINE_EXCEEDED`, `QUOTA_EXCEEDED`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `UNAUTHENTICATED`, `RESOURCE_EXHAUSTED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, `DATA_LOSS`, `FORBIDDEN`, or `UNPROCESSABLE_ENTITY`.
               x-enum:
               - OK
               - UNKNOWN
@@ -3403,6 +4204,7 @@ components:
           example: pending
           description: |-
             The lifecycle status of an invite.
+
             Possible values: `pending`, `expired`, `processed`. List endpoints return only `pending` and `expired` invites; `processed` is returned only when fetching a single invite by ID.
           x-enum:
           - pending
@@ -3592,6 +4394,7 @@ components:
           example: service_account
           description: |-
             The kind of principal that receives permissions from a role binding.
+
             Possible values: `user`, `service_account`, `api_key`, `invite`.
           x-enum:
           - user
@@ -3607,6 +4410,7 @@ components:
           example: project
           description: |-
             The kind of resource scope a role binding applies to.
+
             Possible values: `organization`, `project`.
           x-enum:
           - organization
@@ -3648,6 +4452,7 @@ components:
     RoleBindingInput:
       description: |-
         A role to grant to the principal being created. `resource_type` selects the binding scope and acts as the tag for the entry.
+
         For `organization` scope, omit `resource_id`; the binding applies to the principal's organization (inferred from the request context). For `project` scope, `resource_id` is required and must be the project UUID.
       type: object
       properties:
@@ -3655,6 +4460,7 @@ components:
           example: project
           description: |-
             The kind of resource scope a role binding applies to.
+
             Possible values: `organization`, `project`.
           x-enum:
           - organization
@@ -3823,14 +4629,16 @@ components:
           minLength: 1
           maxLength: 80
         roles:
-          description: |
+          description: |-
             A new set of roles for the API key. Existing roles will be removed if not included.
+
             If this field is omitted, the roles will not be updated.
           type: array
           items:
             example: ProjectEditor
             description: |-
               A role that can be assigned to an API key.
+
               Possible values: `ProjectEditor`, `ProjectViewer`, `ControlPlaneEditor`, `ControlPlaneViewer`, `DataPlaneEditor`, or `DataPlaneViewer`.
             x-enum:
             - ProjectEditor
@@ -3953,3 +4761,5 @@ tags:
   description: Actions that manage service accounts. Role bindings are not included in service account responses; use the Role Bindings endpoints to view them.
 - name: Role Bindings
   description: Actions that manage role bindings.
+- name: Cost Usage Exports
+  description: Actions that export an organization's cost and usage records as a file.

@@ -19,8 +19,9 @@ paths:
       tags:
       - OAuth
       summary: Create an access token
-      description: |
+      description: |-
         Obtain an access token for a service account using the OAuth2 client credentials flow. An access token is needed to authorize requests to the Pinecone Admin API.
+
         The host domain for OAuth endpoints is `login.pinecone.io`.
       operationId: get_token
       parameters:
@@ -155,6 +156,7 @@ components:
         token_type:
           description: |-
             The type of token.
+
             Possible values: `Bearer`.
           x-enum:
           - Bearer

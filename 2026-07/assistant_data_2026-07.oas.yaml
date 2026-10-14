@@ -542,9 +542,11 @@ paths:
       tags:
       - Manage Assistants
       summary: List operations
-      description: |
+      description: |-
         List all operations for an assistant. Returns operations that are in progress, as well as recently completed or failed operations.
+
         Both successful and failed operations are retained for 30 days after completion.
+
         Use the `operation_type` and `status` query parameters to filter results.
       operationId: list_operations
       parameters:
@@ -1224,9 +1226,8 @@ components:
           - gpt-4o
           - gpt-4.1
           - gpt-5
-          - o4-mini
           - claude-sonnet-4-5
-          - gemini-2.5-pro
+          - gemini-3.5-flash
           type: string
         temperature:
           description: 'Controls the randomness of the model''s output: lower values make responses more deterministic, while higher values increase creativity and variability. If the model does not support a temperature parameter, the parameter will be ignored.'
@@ -1922,9 +1923,8 @@ components:
           x-enum:
           - gpt-4o
           - gpt-4.1
-          - o4-mini
           - claude-sonnet-4-5
-          - gemini-2.5-pro
+          - gemini-3.5-flash
           type: string
         temperature:
           description: 'Controls the randomness of the model''s output: lower values make responses more deterministic, while higher values increase creativity and variability. If the model does not support a temperature parameter, the parameter will be ignored.'
@@ -2039,10 +2039,14 @@ components:
         prompt_tokens:
           description: |-
             For chat interactions, the number of tokens in the LLM request (message, context snippets, and system prompt).
+
             For context retrieval, the number of tokens in the LLM request used to generate search queries from the messages, plus the tokens in the retrieved context snippets.
           type: integer
         completion_tokens:
-          description: "For chat interactions, the number of tokens in the assistant's response.  \nFor context retrieval, this is always 0."
+          description: |-
+            For chat interactions, the number of tokens in the assistant's response.
+
+            For context retrieval, this is always 0.
           type: integer
         total_tokens:
           description: The total number of tokens used, equal to the sum of `prompt_tokens` and `completion_tokens`.
