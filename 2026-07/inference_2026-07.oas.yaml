@@ -660,6 +660,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ModelInfoSupportedParameter'
+        supported_on:
+          description: |-
+            The APIs and index types this model works with.
+
+            - `standalone_inference`: The Inference API (`/embed`, `/rerank`).
+            - `integrated_index`: A legacy integrated index created with `create-for-model`.
+            - `document_index`: An `embed` or `sparse_embed` field in a document index schema.
+
+            Omitted when not set.
+          type: array
+          items:
+            x-enum:
+            - standalone_inference
+            - integrated_index
+            - document_index
+            type: string
       required:
       - model
       - short_description
@@ -675,10 +691,7 @@ components:
           items:
             $ref: '#/components/schemas/ModelInfo'
     ModelInfoMetric:
-      description: |-
-        A distance metric that the embedding model supports for similarity searches.
-
-        Possible values: `cosine`, `euclidean`, or `dotproduct`.
+      description: 'Possible values: `cosine`, `euclidean`, or `dotproduct`.'
       x-enum:
       - cosine
       - euclidean

@@ -25,7 +25,7 @@ paths:
       description: |-
         List all recent and ongoing import operations.
 
-        By default, `list_imports` returns up to 100 imports per page. If the `limit` parameter is set, `list` returns up to that number of imports instead. Whenever there are additional IDs to return, the response includes `pagination.next`, a token you pass as `paginationToken` to get the next batch of imports. When the response has no `pagination`, there are no more imports to return.
+        By default, `list_imports` returns up to 100 imports per page. If the `limit` parameter is set, `list_imports` returns up to that number of imports instead. Whenever there are additional imports to return, the response includes `pagination.next`, a token you pass as `paginationToken` to get the next batch of imports. When the response has no `pagination`, there are no more imports to return.
 
         For guidance and examples, see [Import data](https://docs.pinecone.io/guides/index-data/import-data).
       operationId: listBulkImports
@@ -1589,15 +1589,13 @@ paths:
       - Document Operations
       summary: Upsert documents
       description: |-
-        Upsert documents into a namespace.
+        Upsert documents into a namespace. Each document needs an `_id` and at least one field from the index schema. Fields not in the schema are stored as metadata and indexed for filtering.
 
-        Each document must include an `_id` field and at least one field defined in the index schema; metadata fields may be provided alongside them. Any metadata field you provide that is not declared in the schema is stored on the document, returned via include_fields, and automatically indexed for filtering.
+        For a `string` field that declares `embed` or `sparse_embed`, send the text and Pinecone generates the vectors. A field with `embed` is required on every document. An index that embeds a field accepts at most 96 documents per request.
 
-        On a `string` field whose schema declares `embed` or `sparse_embed`, provide the text: Pinecone embeds it with the field's model and stores the resulting vectors, and the text itself unless the field sets `store_text: false`. A vector or any other non-string value on such a field is rejected. A field with `embed` must be present on every document; a field with only `sparse_embed` may be omitted. An index that embeds a field accepts at most 96 documents per request, the inference batch size.
+        Every request that embeds text is metered, including retries, and the response reports the tokens used in `usage.embed_total_tokens`. If embedding fails, nothing in the request is written.
 
-        Pinecone embeds the text on every request that carries it, so a retried upsert produces the same vectors and is embedded, and metered, again. If embedding fails, nothing in the request is written. When the request embeds text, the response's `usage.embed_total_tokens` reports the tokens it consumed.
-
-        Documents aren't deduplicated by `_id` within a request. Each entry is written, counted in `upserted_count`, billed in write units and, for embedded fields, embedded and counted in `embed_total_tokens`. The last entry with a given `_id` wins.
+        Documents with the same `_id` in one request are each written and billed, and the last one wins.
       operationId: upsertDocuments
       parameters:
       - in: header
@@ -1776,6 +1774,19 @@ paths:
                     query: What is machine learning?
                     type: embed
                   top_k: 10
+              embed_task_type:
+                summary: Choose the query task for one search
+                description: The `body` field embeds with `gemini-embedding-2`, and this search embeds the query for fact checking.
+                value:
+                  include_fields:
+                  - body
+                  score_by:
+                  - field: body
+                    parameters:
+                      task_type: fact_verification
+                    query: Is the Eiffel Tower taller than 300 m?
+                    type: embed
+                  top_k: 5
         required: true
       responses:
         '200':
@@ -2043,16 +2054,12 @@ paths:
       - Document Operations
       summary: Update documents
       description: |-
-        Apply partial updates to documents in a namespace. Documents are selected either per ID with `documents`, or in bulk with `filter`.
+        Update documents in a namespace, either by ID with `documents` or in bulk with `filter`. You can't use both in one request.
 
-        - `documents`: Each update is identified by its `_id`. Any other fields set new values for those fields, and fields listed in `_remove_fields` are removed from the document. Fields that are not mentioned are left unchanged. Updates to a document that does not exist are accepted but have no effect.
-        - `filter`: The same patch is applied to every document matching a metadata filter expression. The patch is given by `set_fields` and/or `remove_fields`, at least one of which must be specified. Text-match operators (`$match_phrase`, `$match_all`, `$match_any`) are not supported in a filtered update; they are only supported in search. The response reports `matched_records`, the number of documents the filter matched.
+        - `documents`: Each entry is identified by `_id`. Fields you set get new values, fields listed in `_remove_fields` are removed, and other fields don't change.
+        - `filter`: Applies `set_fields` and/or `remove_fields` to every matching document. It can change only metadata fields. The response reports `matched_records`.
 
-        `documents` and the by-filter fields (`filter`, `set_fields`, `remove_fields`) are mutually exclusive.
-
-        On an index whose schema declares `embed` or `sparse_embed`, a per-ID update that sets such a field provides its new text, and Pinecone re-embeds it with the field's model; an update that does not set the field leaves its text and vectors unchanged. A by-filter update can set or remove only metadata fields: it refuses every data field, that is, vector fields, full-text-searchable text and embedded text. An index that embeds a field accepts at most 96 documents per request.
-
-        Pinecone embeds the text on every request that sets such a field, so a retried update is embedded, and metered, again. A per-ID update of a document that does not exist still embeds the text it sets. When the request embedded text, the response's `usage.embed_total_tokens` reports the tokens it consumed.
+        Setting a field that declares `embed` or `sparse_embed` re-embeds its text. Every request that does this is metered, including retries, and the response reports the tokens used in `usage.embed_total_tokens`. An update to an `_id` that doesn't exist has no effect, but any text it sets is still embedded and metered. An index that embeds a field accepts at most 96 documents per request.
       operationId: updateDocuments
       parameters:
       - in: header
@@ -2401,16 +2408,18 @@ components:
           description: The namespace to delete records from, if applicable.
           type: string
         filter:
-          description: If specified, the metadata filter here will be used to select the vectors to delete. This is mutually exclusive with using delete_all=True. See [Delete data](https://docs.pinecone.io/guides/manage-data/delete-data#delete-records-by-metadata).
+          description: If specified, the metadata filter here will be used to select the vectors to delete. This is mutually exclusive with `deleteAll`. See [Delete data](https://docs.pinecone.io/guides/manage-data/delete-data#delete-records-by-metadata).
           type: object
           minProperties: 1
-      anyOf:
-      - required:
-        - ids
-      - required:
-        - filter
-      - required:
-        - deleteAll
+      not:
+        not:
+          anyOf:
+          - required:
+            - ids
+          - required:
+            - filter
+          - required:
+            - deleteAll
     DeleteResponse:
       description: The response for the `delete` operation.
       type: object
@@ -2567,35 +2576,7 @@ components:
           minLength: 1
           maxLength: 512
         schema:
-          example:
-            fields:
-              description:
-                filterable: true
-              genre:
-                filterable: true
-              year:
-                filterable: true
-          description: 'Schema for the behavior of Pinecone''s internal metadata index. By default, all metadata is indexed; when `schema` is present, only fields which are present in the `fields` object with a `filterable: true` are indexed. Note that `filterable: false` is not currently supported.'
-          x-component-name: MetadataSchema
-          type: object
-          properties:
-            fields:
-              description: |-
-                A map of metadata field names to their configuration. The field name must be a valid metadata field name. The field name must be unique. At most 50 fields may be declared.
-
-                Field names may not begin with `$`, which introduces a filter operator. When declared at index creation, names beginning with `_` are also rejected (reserved for internal use).
-              type: object
-              additionalProperties:
-                type: object
-                properties:
-                  filterable:
-                    description: 'Whether the field is indexed and can be used in filters. Must be present and must be `true`: omitting it, or sending `false` or `null`, is rejected with `Field ''<name>'' is set to filterable: false. Only filterable: true is supported.` To leave a field unindexed, omit it from `fields` entirely.'
-                    type: boolean
-                    enum:
-                    - true
-                required:
-                - filterable
-              maxProperties: 50
+          $ref: '#/components/schemas/MetadataSchema'
       required:
       - name
     NamespaceDescription:
@@ -2612,35 +2593,7 @@ components:
           type: string
           format: uint64
         schema:
-          example:
-            fields:
-              description:
-                filterable: true
-              genre:
-                filterable: true
-              year:
-                filterable: true
-          description: 'Schema for the behavior of Pinecone''s internal metadata index. By default, all metadata is indexed; when `schema` is present, only fields which are present in the `fields` object with a `filterable: true` are indexed. Note that `filterable: false` is not currently supported.'
-          x-component-name: MetadataSchema
-          type: object
-          properties:
-            fields:
-              description: |-
-                A map of metadata field names to their configuration. The field name must be a valid metadata field name. The field name must be unique. At most 50 fields may be declared.
-
-                Field names may not begin with `$`, which introduces a filter operator. When declared at index creation, names beginning with `_` are also rejected (reserved for internal use).
-              type: object
-              additionalProperties:
-                type: object
-                properties:
-                  filterable:
-                    description: 'Whether the field is indexed and can be used in filters. Must be present and must be `true`: omitting it, or sending `false` or `null`, is rejected with `Field ''<name>'' is set to filterable: false. Only filterable: true is supported.` To leave a field unindexed, omit it from `fields` entirely.'
-                    type: boolean
-                    enum:
-                    - true
-                required:
-                - filterable
-              maxProperties: 50
+          $ref: '#/components/schemas/MetadataSchema'
         indexed_fields:
           description: A list of all indexed metatadata fields in the namespace
           type: object
@@ -2838,13 +2791,6 @@ components:
           maximum: 100000
       required:
       - topK
-      anyOf:
-      - required:
-        - vector
-      - required:
-        - id
-      - required:
-        - sparseVector
       not:
         anyOf:
         - required:
@@ -2853,6 +2799,14 @@ components:
         - required:
           - id
           - sparseVector
+        - not:
+            anyOf:
+            - required:
+              - vector
+            - required:
+              - id
+            - required:
+              - sparseVector
     QueryResponse:
       description: The response for the `query` operation. These are the matches found for a particular query vector. The matches are ordered from most similar to least similar.
       type: object
@@ -3021,11 +2975,6 @@ components:
           description: If `true`, return the number of records that match the `filter`, but do not execute the update. Default is `false`.
           default: false
           type: boolean
-      anyOf:
-      - required:
-        - id
-      - required:
-        - filter
       not:
         anyOf:
         - required:
@@ -3034,6 +2983,12 @@ components:
         - required:
           - filter
           - sparseValues
+        - not:
+            anyOf:
+            - required:
+              - id
+            - required:
+              - filter
     UpdateResponse:
       description: The response for the `update` operation.
       type: object
@@ -3093,7 +3048,7 @@ components:
       type: object
       properties:
         query:
-          description: .
+          description: The query to search with. Set `top_k` and one of `inputs`, `vector`, or `id`.
           type: object
           properties:
             top_k:
@@ -3346,11 +3301,13 @@ components:
             $ref: '#/components/schemas/MetadataValue'
       required:
       - id
-      anyOf:
-      - required:
-        - values
-      - required:
-        - sparseValues
+      not:
+        not:
+          anyOf:
+          - required:
+            - values
+          - required:
+            - sparseValues
     FetchByMetadataRequest:
       description: The request for the `fetch_by_metadata` operation.
       type: object
@@ -3568,10 +3525,7 @@ components:
         _id: doc-1
         content: Machine learning is a subset of artificial intelligence.
         title: Introduction to Machine Learning
-      description: |-
-        A document with a unique identifier and field values. Fields named in the index schema are validated against it; any other field is stored as filterable metadata. Every document must carry at least one schema field and every schema field the index marks required; a document with only `_id` and metadata is rejected. Limits: 2 MB per document and per request, 100 KB per `string` schema field value (whether or not its text is stored), and 10,000 tokens per full-text-search field value.
-
-        A `string` field that declares `embed` or `sparse_embed` takes its text as a string, and Pinecone derives its vectors; a caller-supplied vector on such a field is rejected. A field with `embed` is required on every upsert.
+      description: 'A document: an `_id` plus field values. Fields in the index schema are validated against it, and other fields are stored as metadata and indexed for filtering. Each document, and each request, is at most 2 MB.'
       type: object
       properties:
         _id:
@@ -3802,7 +3756,7 @@ components:
           - fields
     EmbedScoring:
       title: Embed
-      description: Score by dense vector similarity to `query`, which Pinecone embeds with the model and read parameters of the named field's `embed` configuration. Name exactly one `string` field that declares `embed`, with `fields` or `field`. `values` and `sparse_values` are rejected.
+      description: Score by dense vector similarity to `query`, which Pinecone embeds with the model and read parameters of the named field's `embed` configuration. Set `parameters` to override the field's read parameters for this search. Name exactly one `string` field that declares `embed`, with `fields` or `field`. `values` and `sparse_values` are rejected.
       type: object
       properties:
         type:
@@ -3826,6 +3780,12 @@ components:
           description: The text to embed and score against. Leading and trailing whitespace is trimmed; a query that is empty after trimming is rejected. At most 10,000 bytes.
           type: string
           minLength: 1
+        parameters:
+          example:
+            task_type: fact_verification
+          description: Model parameters for embedding the query in this search. They override the field's `read_parameters`. Only `task_type` can be set, and `GET /models` lists the models that accept it.
+          type: object
+          additionalProperties: true
       required:
       - type
       - query
@@ -4061,18 +4021,20 @@ components:
           format: int32
           minimum: 1
           maximum: 10000
-      anyOf:
-      - required:
-        - ids
-        not:
-          required:
-          - pagination_token
-      - required:
-        - filter
       not:
-        required:
-        - ids
-        - filter
+        anyOf:
+        - required:
+          - ids
+          - filter
+        - not:
+            anyOf:
+            - required:
+              - ids
+              not:
+                required:
+                - pagination_token
+            - required:
+              - filter
     FetchedDocumentRecord:
       example:
         _id: doc-1
@@ -4221,12 +4183,7 @@ components:
       additionalProperties:
         $ref: '#/components/schemas/DocumentFieldValue'
     UpdateDocumentsRequest:
-      description: |-
-        The request for the `update_documents` operation. Either `documents` or `filter` must be specified, and they are mutually exclusive. A `filter` must be accompanied by a non-empty `set_fields` and/or `remove_fields`.
-
-        An empty `set_fields` or `remove_fields` asks for no change, so it does not make a request by-filter: it is ignored, and a request that also has `documents` is still a valid per-ID update.
-
-        A by-filter patch is checked against the index schema the same way a per-ID patch is: a value must match the type its field declares, a field cannot be both set and removed, and a required field cannot be removed.
+      description: Set either `documents` or `filter`. A `filter` needs a non-empty `set_fields` or `remove_fields`.
       type: object
       properties:
         documents:
@@ -4281,20 +4238,22 @@ components:
       - title: By filter
         required:
         - filter
-        anyOf:
-        - properties:
-            set_fields:
-              minProperties: 1
-          required:
-          - set_fields
-        - properties:
-            remove_fields:
-              minItems: 1
-          required:
-          - remove_fields
         not:
-          required:
-          - documents
+          anyOf:
+          - required:
+            - documents
+          - not:
+              anyOf:
+              - properties:
+                  set_fields:
+                    minProperties: 1
+                required:
+                - set_fields
+              - properties:
+                  remove_fields:
+                    minItems: 1
+                required:
+                - remove_fields
     UpdateDocumentsResponse:
       description: The response for the `update_documents` operation.
       type: object
@@ -4381,6 +4340,35 @@ components:
       - documents
       - namespace
       - usage
+    MetadataSchema:
+      example:
+        fields:
+          description:
+            filterable: true
+          genre:
+            filterable: true
+          year:
+            filterable: true
+      description: 'Schema for the behavior of Pinecone''s internal metadata index. By default, all metadata is indexed; when `schema` is present, only fields which are present in the `fields` object with a `filterable: true` are indexed. Note that `filterable: false` is not currently supported.'
+      type: object
+      properties:
+        fields:
+          description: |-
+            A map of metadata field names to their configuration. The field name must be a valid metadata field name. The field name must be unique. At most 50 fields may be declared.
+
+            Field names may not begin with `$`, which introduces a filter operator. When declared at index creation, names beginning with `_` are also rejected (reserved for internal use).
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              filterable:
+                description: 'Whether the field is indexed and can be used in filters. Must be present and must be `true`: omitting it, or sending `false` or `null`, is rejected with `Field ''<name>'' is set to filterable: false. Only filterable: true is supported.` To leave a field unindexed, omit it from `fields` entirely.'
+                type: boolean
+                enum:
+                - true
+            required:
+            - filterable
+          maxProperties: 50
   securitySchemes:
     ApiKeyAuth:
       type: apiKey
