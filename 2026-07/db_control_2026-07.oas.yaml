@@ -1461,23 +1461,11 @@ paths:
       - Manage Indexes
       summary: Convert an index into a document index
       description: |-
-        Convert a serverless vector index into a new document index, read and written through the Documents API.
+        Convert a serverless vector index or legacy integrated index into a new document index. The source index isn't changed, and the new index holds a snapshot of the source taken when the job starts.
 
-        The source index is not changed and keeps serving reads and writes. The conversion copies a snapshot of the source taken when the job starts, the same way a backup does: writes made to the source after that point are not carried into the new index.
+        The request returns once the new index is created in the `Initializing` state. Track the job with [Describe a conversion job](https://docs.pinecone.io/reference/api/2026-07/control-plane/describe_conversion_job). If the job fails or is canceled, the index is left in the `InitializationFailed` state with no usable data. Delete it to free its name. A job that fails because of your data is charged for the data it read, and a canceled job isn't charged.
 
-        The new index takes the `schema` in the request. Each source record becomes a document with the same ID, mapped by convention:
-
-        - The record's dense vector fills the schema's one `dense_vector` field, or the `string` field with `embed`.
-        - The record's sparse vector fills the schema's one `sparse_vector` field, or the `string` field with `sparse_embed`. A dense index whose records also carry sparse values needs a sparse field too: a record whose sparse values have nowhere to go is one the new index cannot take, so `error_mode` decides whether it fails the conversion or is skipped.
-        - For a records index with integrated embedding (created with create-for-model), the vectors fill the `string` field named like the source's embedded text field, declared with `embed` (or `sparse_embed`) using the source's model. The vectors carry over, so the text is not embedded again.
-        - Each `string` field with `full_text_search` is filled from the record's metadata key of the same name.
-        - All other metadata is carried over unchanged and stays filterable.
-
-        The schema must be able to hold the source's vectors: its dense field has the source's dimension and metric, and a legacy integrated index (created with create-for-model) needs `embed` / `sparse_embed` fields that use its models. A schema made only of the reserved `_values` / `_sparse_values` fields is rejected, because it describes a vector index rather than a document index.
-
-        The request returns once the new index is created in the `Initializing` state and the conversion job is queued. Track the job with [Describe a conversion job](https://docs.pinecone.io/reference/api/2026-07/control-plane/describe_conversion_job). When the job completes, the index becomes `Ready`. If the job fails or is cancelled, the index is left in the `InitializationFailed` state; delete it to free its name.
-
-        The new index is created in the source's cloud and region, and is encrypted with the source's CMEK key when the source has one. Pod-based and BYOC indexes cannot be converted, and neither can an index that already has a document schema.
+        For how source records map to the schema, see [Convert an index](https://docs.pinecone.io/guides/index-data/convert-an-index).
       operationId: convert_index
       parameters:
       - in: header
@@ -1610,7 +1598,7 @@ paths:
                       message: Request failed. Pay all past due invoices to lift restrictions on your account.
                     status: 402
         '403':
-          description: 'Forbidden. Possible causes: the API key lacks the permission to create indexes, the project''s index quota is exhausted, or index conversion is not enabled for the organization.'
+          description: 'Forbidden. Possible causes: the API key lacks the permission to create indexes, the project''s index quota is exhausted, or the organization is on the Starter or Builder plan, where index conversion isn''t available.'
           content:
             application/json:
               schema:
@@ -1630,12 +1618,12 @@ paths:
                       code: FORBIDDEN
                       message: Increase your quota or upgrade to create more indexes.
                     status: 403
-                not-enabled:
-                  summary: Conversion not enabled
+                plan-not-supported:
+                  summary: Plan doesn't include conversion
                   value:
                     error:
-                      code: FORBIDDEN
-                      message: Index conversion is not enabled for this organization. Contact Pinecone support to request access.
+                      code: PERMISSION_DENIED
+                      message: 'Index conversion isn''t available on the Starter plan. Upgrade to Standard or Enterprise to convert indexes: https://app.pinecone.io/organizations/-/settings/billing/plans'
                     status: 403
         '404':
           description: Index not found.
