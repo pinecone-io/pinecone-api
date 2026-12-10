@@ -1,0 +1,1121 @@
+openapi: 3.0.3
+info:
+  title: Pinecone Inference API
+  description: Pinecone is a vector database that makes it easy to search and retrieve billions of high-dimensional vectors.
+  contact:
+    name: Pinecone Support
+    url: https://support.pinecone.io
+    email: support@pinecone.io
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+  version: 2026-10
+servers:
+- url: https://api.pinecone.io
+  description: Production API endpoints
+paths:
+  /embed:
+    post:
+      tags:
+      - Inference
+      summary: Generate vectors
+      description: Generate vector embeddings for input data. This endpoint uses Pinecone's [hosted embedding models](https://docs.pinecone.io/guides/index-data/create-an-index#embedding-models).
+      operationId: embed
+      parameters:
+      - in: header
+        name: X-Pinecone-Api-Version
+        description: Required date-based version header
+        required: true
+        schema:
+          default: 2026-10
+          type: string
+        style: simple
+      requestBody:
+        description: Generate embeddings for inputs.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmbedRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmbeddingsList'
+              examples:
+                dense:
+                  summary: Dense embeddings
+                  value:
+                    data:
+                    - values:
+                      - 0.0142
+                      - -0.0331
+                      - 0.0257
+                      vector_type: dense
+                    - values:
+                      - -0.0094
+                      - 0.0212
+                      - 0.0418
+                      vector_type: dense
+                    model: multilingual-e5-large
+                    usage:
+                      total_tokens: 18
+                    vector_type: dense
+                sparse:
+                  summary: Sparse embeddings with tokens
+                  description: A sparse model with the `return_tokens` parameter set to `true`.
+                  value:
+                    data:
+                    - sparse_indices:
+                      - 1162934051
+                      - 2591874016
+                      - 3920414732
+                      sparse_tokens:
+                      - quick
+                      - brown
+                      - fox
+                      sparse_values:
+                      - 0.4921
+                      - 0.3318
+                      - 0.2794
+                      vector_type: sparse
+                    model: pinecone-sparse-english-v0
+                    usage:
+                      total_tokens: 11
+                    vector_type: sparse
+        '400':
+          description: Bad request. The request body included invalid request parameters.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                index-metric-validation-error:
+                  summary: Validation error
+                  value:
+                    error:
+                      code: INVALID_ARGUMENT
+                      message: Bad request. The request body included invalid request parameters.
+                    status: 400
+        '401':
+          description: 'Unauthorized. Possible causes: Invalid API key.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unauthorized:
+                  summary: Unauthorized
+                  value:
+                    error:
+                      code: UNAUTHENTICATED
+                      message: Invalid API key.
+                    status: 401
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                internal-server-error:
+                  summary: Internal server error
+                  value:
+                    error:
+                      code: UNKNOWN
+                      message: Internal server error
+                    status: 500
+  /rerank:
+    post:
+      tags:
+      - Inference
+      summary: Rerank results
+      description: |-
+        Rerank results according to their relevance to a query.
+
+        For guidance and examples, see [Rerank results](https://docs.pinecone.io/guides/search/rerank-results).
+      operationId: rerank
+      parameters:
+      - in: header
+        name: X-Pinecone-Api-Version
+        description: Required date-based version header
+        required: true
+        schema:
+          default: 2026-10
+          type: string
+        style: simple
+      requestBody:
+        description: Rerank documents for the given query
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RerankRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RerankResult'
+              examples:
+                with-documents:
+                  summary: Ranked documents
+                  description: The default, with `return_documents` set to `true`. Each document comes back with every key it was sent with.
+                  value:
+                    data:
+                    - document:
+                        id: '2'
+                        tags:
+                        - geography
+                        - europe
+                        text: Paris is the capital of France.
+                        year: 2024
+                      index: 1
+                      score: 0.9921
+                    - document:
+                        id: '1'
+                        tags:
+                        - geography
+                        text: Berlin is the capital of Germany.
+                        year: 2023
+                      index: 0
+                      score: 0.0127
+                    model: bge-reranker-v2-m3
+                    usage:
+                      rerank_units: 1
+                without-documents:
+                  summary: Scores only
+                  description: With `return_documents` set to `false`.
+                  value:
+                    data:
+                    - index: 1
+                      score: 0.9921
+                    - index: 0
+                      score: 0.0127
+                    model: bge-reranker-v2-m3
+                    usage:
+                      rerank_units: 1
+        '400':
+          description: Bad request. The request body included invalid request parameters.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                index-metric-validation-error:
+                  summary: Validation error
+                  value:
+                    error:
+                      code: INVALID_ARGUMENT
+                      message: Bad request. The request body included invalid request parameters.
+                    status: 400
+        '401':
+          description: 'Unauthorized. Possible causes: Invalid API key.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unauthorized:
+                  summary: Unauthorized
+                  value:
+                    error:
+                      code: UNAUTHENTICATED
+                      message: Invalid API key.
+                    status: 401
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                internal-server-error:
+                  summary: Internal server error
+                  value:
+                    error:
+                      code: UNKNOWN
+                      message: Internal server error
+                    status: 500
+  /models:
+    get:
+      tags:
+      - Inference
+      summary: List available models
+      description: |-
+        List the embedding and reranking models hosted by Pinecone. Use the `type`, `vector_type`, and `modality` query parameters to narrow the list. An unknown query parameter is refused with a `400`.
+
+        You can use hosted models for integrated inference in Pinecone operations, such as integrated-embedding fields in a document index, or for standalone embedding and reranking. For more details, see [Vector embedding](https://docs.pinecone.io/guides/index-data/indexing-overview#vector-embedding) and [Rerank results](https://docs.pinecone.io/guides/search/rerank-results).
+      operationId: list_models
+      parameters:
+      - in: header
+        name: X-Pinecone-Api-Version
+        description: Required date-based version header
+        required: true
+        schema:
+          default: 2026-10
+          type: string
+        style: simple
+      - in: query
+        name: type
+        description: Filter models by type ('embed' or 'rerank'). More values may be added.
+        schema:
+          description: |-
+            Filter models by type.
+
+            Possible values: `embed` or `rerank`. More values may be added.
+          x-enum:
+          - embed
+          - rerank
+          type: string
+        example: embed
+        style: form
+      - in: query
+        name: vector_type
+        description: Filter embedding models by vector type ('dense' or 'sparse'). Setting it lists only embedding models; combining it with `type=rerank` returns a `400`.
+        schema:
+          description: |-
+            Filter models by vector type.
+
+            Possible values: `dense` or `sparse`.
+          x-enum:
+          - dense
+          - sparse
+          type: string
+        example: sparse
+        style: form
+      - in: query
+        name: modality
+        description: Filter models by a kind of input they accept. A model matches when its `modalities` list contains this value. Takes a single value. Combines with the other filters; a model is listed only if it matches all of them.
+        schema:
+          description: |-
+            Filter models by input modality.
+
+            Possible values: `text`, `image`, or `pdf`. Clients should not treat this list as complete, because more values may be added.
+          x-enum:
+          - text
+          - image
+          - pdf
+          type: string
+        example: image
+        style: form
+      responses:
+        '200':
+          description: The list of available models.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelInfoList'
+              examples:
+                multiple-models:
+                  summary: Multiple available models.
+                  value:
+                    models:
+                    - default_dimension: 256
+                      max_batch_size: 96
+                      max_sequence_length: 512
+                      modalities:
+                      - text
+                      model: example-embedding-model
+                      provider_name: Embedding Model Provider
+                      short_description: An example embedding model.
+                      supported_dimensions:
+                      - 256
+                      - 512
+                      supported_metrics:
+                      - cosine
+                      - euclidean
+                      supported_parameters:
+                      - allowed_values:
+                        - value1
+                        - value2
+                        parameter: example_required_param
+                        required: true
+                        type: one_of
+                        value_type: string
+                      - allowed_values:
+                        - value1
+                        - value2
+                        default: value1
+                        parameter: example_param_with_default
+                        required: false
+                        type: one_of
+                        value_type: string
+                      - default: 5
+                        max: 10
+                        min: 0
+                        parameter: example_numeric_range
+                        required: false
+                        type: numeric_range
+                        value_type: integer
+                      type: embed
+                      vector_type: dense
+                    - max_batch_size: 100
+                      max_sequence_length: 1024
+                      modalities:
+                      - text
+                      model: example-reranking-model
+                      provider_name: Reranking Model Provider
+                      short_description: An example reranking model.
+                      supported_parameters:
+                      - default: true
+                        parameter: example_any_value
+                        required: false
+                        type: any
+                        value_type: boolean
+                      type: rerank
+                    - default_dimension: 3072
+                      max_batch_size: 96
+                      max_sequence_length: 8192
+                      modalities:
+                      - text
+                      - image
+                      - pdf
+                      model: example-multimodal-embedding-model
+                      provider_name: Embedding Model Provider
+                      short_description: An example multimodal embedding model.
+                      supported_dimensions:
+                      - 768
+                      - 1536
+                      - 3072
+                      supported_metrics:
+                      - cosine
+                      - dotproduct
+                      supported_parameters: []
+                      type: embed
+                      vector_type: dense
+                filtered-by-modality:
+                  summary: Models filtered with `modality=image`.
+                  value:
+                    models:
+                    - default_dimension: 3072
+                      max_batch_size: 96
+                      max_sequence_length: 8192
+                      modalities:
+                      - text
+                      - image
+                      - pdf
+                      model: example-multimodal-embedding-model
+                      provider_name: Embedding Model Provider
+                      short_description: An example multimodal embedding model.
+                      supported_dimensions:
+                      - 768
+                      - 1536
+                      - 3072
+                      supported_metrics:
+                      - cosine
+                      - dotproduct
+                      supported_parameters: []
+                      type: embed
+                      vector_type: dense
+        '400':
+          description: 'Bad request: for example, a query parameter is unknown, a filter value is invalid, or two filters can''t be combined.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalid-modality:
+                  summary: Invalid modality value
+                  value:
+                    error:
+                      code: INVALID_ARGUMENT
+                      message: Invalid modality, expected one of [text, image, pdf]
+                    status: 400
+                unknown-query-parameter:
+                  summary: Unknown query parameter
+                  value:
+                    error:
+                      code: INVALID_ARGUMENT
+                      message: Unknown query parameter 'modalty'. Expected one of [type, vector_type, modality].
+                    status: 400
+                incompatible-filters:
+                  summary: Incompatible filters
+                  value:
+                    error:
+                      code: INVALID_ARGUMENT
+                      message: vector_type parameter is not supported for rerank models
+                    status: 400
+        '404':
+          description: Model not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                model-not-found:
+                  summary: Model not found
+                  value:
+                    error:
+                      code: NOT_FOUND
+                      message: Model example-model not found.
+                    status: 404
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                internal-server-error:
+                  summary: Internal server error
+                  value:
+                    error:
+                      code: UNKNOWN
+                      message: Internal server error
+                    status: 500
+      security: []
+  /models/{model_name}:
+    get:
+      tags:
+      - Inference
+      summary: Describe a model
+      description: "Get a description of a model hosted by Pinecone. \n\nYou can use hosted models for integrated inference in Pinecone operations, such as integrated-embedding fields in a document index, or for standalone embedding and reranking. For more details, see [Vector embedding](https://docs.pinecone.io/guides/index-data/indexing-overview#vector-embedding) and [Rerank results](https://docs.pinecone.io/guides/search/rerank-results)."
+      operationId: get_model
+      parameters:
+      - in: header
+        name: X-Pinecone-Api-Version
+        description: Required date-based version header
+        required: true
+        schema:
+          default: 2026-10
+          type: string
+        style: simple
+      - in: path
+        name: model_name
+        description: The name of the model to look up.
+        required: true
+        schema:
+          type: string
+        example: multilingual-e5-large
+        style: simple
+      responses:
+        '200':
+          description: The model details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelInfo'
+              examples:
+                embedding-model:
+                  summary: An embedding model.
+                  value:
+                    default_dimension: 256
+                    max_batch_size: 96
+                    max_sequence_length: 512
+                    modalities:
+                    - text
+                    model: example-embedding-model
+                    provider_name: Embedding Model Provider
+                    short_description: An example embedding model.
+                    supported_dimensions:
+                    - 256
+                    - 512
+                    supported_metrics:
+                    - cosine
+                    - euclidean
+                    supported_parameters:
+                    - allowed_values:
+                      - value1
+                      - value2
+                      parameter: example_required_param
+                      required: true
+                      type: one_of
+                      value_type: string
+                    - allowed_values:
+                      - value1
+                      - value2
+                      default: value1
+                      parameter: example_param_with_default
+                      required: false
+                      type: one_of
+                      value_type: string
+                    - default: 5
+                      max: 10
+                      min: 0
+                      parameter: example_numeric_range
+                      required: false
+                      type: numeric_range
+                      value_type: integer
+                    type: embed
+                    vector_type: dense
+                rerank-model:
+                  summary: A reranking model.
+                  value:
+                    max_batch_size: 100
+                    max_sequence_length: 1024
+                    modalities:
+                    - text
+                    model: example-reranking-model
+                    provider_name: Reranking Model Provider
+                    short_description: An example reranking model.
+                    supported_parameters:
+                    - default: true
+                      parameter: example_any_value
+                      required: false
+                      type: any
+                      value_type: boolean
+                    type: rerank
+                multimodal-embedding-model:
+                  summary: A multimodal embedding model.
+                  value:
+                    default_dimension: 3072
+                    max_batch_size: 96
+                    max_sequence_length: 8192
+                    modalities:
+                    - text
+                    - image
+                    - pdf
+                    model: example-multimodal-embedding-model
+                    provider_name: Embedding Model Provider
+                    short_description: An example multimodal embedding model.
+                    supported_dimensions:
+                    - 768
+                    - 1536
+                    - 3072
+                    supported_metrics:
+                    - cosine
+                    - dotproduct
+                    supported_parameters: []
+                    type: embed
+                    vector_type: dense
+        '400':
+          description: The model name in the request path is invalid.
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/InvalidModelNameMessage'
+        '404':
+          description: Model not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                model-not-found:
+                  summary: Model not found
+                  value:
+                    error:
+                      code: NOT_FOUND
+                      message: Model example-model not found.
+                    status: 404
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                internal-server-error:
+                  summary: Internal server error
+                  value:
+                    error:
+                      code: UNKNOWN
+                      message: Internal server error
+                    status: 500
+      security: []
+components:
+  schemas:
+    Document:
+      example:
+        id: '1'
+        text: Paris is the capital of France.
+        title: France
+        url: https://example.com
+      description: Document for reranking
+      type: object
+      additionalProperties: true
+    EmbedRequest:
+      type: object
+      properties:
+        model:
+          example: multilingual-e5-large
+          description: The [model](https://docs.pinecone.io/guides/index-data/create-an-index#embedding-models) to use for embedding generation.
+          type: string
+        parameters:
+          example:
+            input_type: passage
+            truncate: END
+          description: Additional model-specific parameters. Refer to the [model guide](https://docs.pinecone.io/guides/index-data/create-an-index#embedding-models) for available model parameters.
+          type: object
+          additionalProperties: true
+        inputs:
+          description: List of inputs to generate embeddings for.
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                example: The quick brown fox jumps over the lazy dog.
+                description: The text input to generate embeddings for.
+                type: string
+      required:
+      - model
+      - inputs
+    Embedding:
+      example:
+        values:
+        - 0.1
+        - 0.2
+        - 0.3
+        vector_type: dense
+      description: |-
+        The embedding of a single input. `vector_type` identifies the kind of embedding and decides which of the other properties are present:
+
+        - `dense`: Carries `values`.
+        - `sparse`: Carries `sparse_values` and `sparse_indices`, and `sparse_tokens` when the request sets the `return_tokens` parameter.
+
+        Every embedding in a response has the same `vector_type`. New vector types and new properties may be added. Clients should accept a `vector_type` not listed here, and ignore properties they don't recognize.
+      type: object
+      properties:
+        vector_type:
+          $ref: '#/components/schemas/VectorType'
+        values:
+          example:
+          - 0.1
+          - 0.2
+          - 0.3
+          description: The dense embedding values. Present when `vector_type` is `dense`.
+          type: array
+          items:
+            type: number
+            format: float
+        sparse_values:
+          example:
+          - 0.1
+          - 0.2
+          - 0.3
+          description: The sparse embedding values. Present when `vector_type` is `sparse`.
+          type: array
+          items:
+            type: number
+            format: float
+        sparse_indices:
+          example:
+          - 10
+          - 3
+          - 156
+          description: The sparse embedding indices. Present when `vector_type` is `sparse`.
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 4294967295
+        sparse_tokens:
+          example:
+          - quick
+          - brown
+          - fox
+          description: The normalized tokens used to create the sparse embedding. Present when `vector_type` is `sparse` and the request sets the `return_tokens` parameter to `true`.
+          type: array
+          items:
+            type: string
+      required:
+      - vector_type
+    EmbeddingsList:
+      description: Embeddings generated for the input.
+      type: object
+      properties:
+        model:
+          example: multilingual-e5-large
+          description: The model used to generate the embeddings
+          type: string
+        vector_type:
+          example: dense
+          description: Indicates whether the response data contains 'dense' or 'sparse' embeddings.
+          type: string
+        data:
+          description: The embeddings generated for the inputs.
+          type: array
+          items:
+            $ref: '#/components/schemas/Embedding'
+        usage:
+          description: Usage statistics for the model inference.
+          type: object
+          properties:
+            total_tokens:
+              example: 205
+              description: Total number of tokens consumed across all inputs.
+              type: integer
+              format: int32
+              minimum: 0
+          required:
+          - total_tokens
+      required:
+      - model
+      - vector_type
+      - data
+      - usage
+    ErrorResponse:
+      example:
+        error:
+          code: QUOTA_EXCEEDED
+          message: The index exceeds the project quota of 5 pods by 2 pods. Upgrade your account or change the project settings to increase the quota.
+        status: 429
+      description: The response shape used for all error responses.
+      type: object
+      properties:
+        status:
+          example: 500
+          description: The HTTP status code of the error.
+          type: integer
+        error:
+          example:
+            code: INVALID_ARGUMENT
+            message: Index name must contain only lowercase alphanumeric characters or hyphens, and must not begin or end with a hyphen.
+          description: Detailed information about the error that occurred.
+          type: object
+          properties:
+            code:
+              description: |-
+                The error code.
+
+                Possible values: `OK`, `UNKNOWN`, `INVALID_ARGUMENT`, `DEADLINE_EXCEEDED`, `QUOTA_EXCEEDED`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `UNAUTHENTICATED`, `RESOURCE_EXHAUSTED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, `DATA_LOSS`, or `FORBIDDEN`.
+              x-enum:
+              - OK
+              - UNKNOWN
+              - INVALID_ARGUMENT
+              - DEADLINE_EXCEEDED
+              - QUOTA_EXCEEDED
+              - NOT_FOUND
+              - ALREADY_EXISTS
+              - PERMISSION_DENIED
+              - UNAUTHENTICATED
+              - RESOURCE_EXHAUSTED
+              - FAILED_PRECONDITION
+              - ABORTED
+              - OUT_OF_RANGE
+              - UNIMPLEMENTED
+              - INTERNAL
+              - UNAVAILABLE
+              - DATA_LOSS
+              - FORBIDDEN
+              type: string
+            reason:
+              description: 'The exact cause of the error, when the error names one. Only some errors set it, and only on API version 2026-10 and later; no error in this API sets one yet. Each reason belongs to one `code`, keeps its name and meaning within an API version, and documents the `details` keys it sets. New reasons may be added: treat a value you don''t recognize as if `reason` were absent, and act on `code`.'
+              type: string
+            message:
+              example: Index name must contain only lowercase alphanumeric characters or hyphens, and must not begin or end with a hyphen.
+              description: A human-readable error message describing the error.
+              type: string
+            details:
+              description: Machine-readable facts about the error, as an object. Its values are never `null`; a key with no value is left out. On API version 2026-10 and later it is set alongside `reason`, and may include the keys documented for that reason; more may be added, so ignore keys you don't recognize. This field is not guaranteed to be present.
+              type: object
+          required:
+          - code
+          - message
+      required:
+      - status
+      - error
+    InvalidModelNameMessage:
+      type: string
+    ModelInfo:
+      description: Represents the model configuration including model type, supported parameters, and other model details.
+      type: object
+      properties:
+        model:
+          example: multilingual-e5-large
+          description: The name of the model.
+          type: string
+        short_description:
+          example: multilingual-e5-large
+          description: A summary of the model.
+          type: string
+        type:
+          example: embed
+          description: |-
+            The type of model.
+
+            Possible values: `embed` or `rerank`. Clients should accept values not listed here, because more may be added.
+          x-enum:
+          - embed
+          - rerank
+          type: string
+        vector_type:
+          description: |-
+            Whether the embedding model produces dense or sparse embeddings. Present on embedding models.
+
+            Possible values: `dense` or `sparse`. Clients should accept values not listed here.
+          x-enum:
+          - dense
+          - sparse
+          type: string
+        default_dimension:
+          example: 1024
+          description: The default embedding model dimension. Present on dense embedding models.
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 20000
+        modalities:
+          example:
+          - text
+          description: |-
+            The kinds of input the model accepts, in no particular order. Text-only models list `["text"]`.
+
+            Possible values: `text`, `image`, or `pdf`. Clients should accept values not listed here, because more may be added.
+          type: array
+          items:
+            x-enum:
+            - text
+            - image
+            - pdf
+            type: string
+        max_sequence_length:
+          example: 512
+          description: The maximum tokens per sequence supported by the model.
+          type: integer
+          format: int32
+          minimum: 1
+        max_batch_size:
+          example: 96
+          description: The maximum batch size (number of sequences) supported by the model.
+          type: integer
+          format: int32
+          minimum: 1
+        provider_name:
+          example: NVIDIA
+          description: The name of the provider of the model.
+          type: string
+        supported_dimensions:
+          description: The list of supported dimensions for the model. Present on some dense embedding models.
+          type: array
+          items:
+            example: 1024
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 20000
+        supported_metrics:
+          $ref: '#/components/schemas/ModelInfoSupportedMetrics'
+        supported_parameters:
+          description: List of parameters supported by the model.
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelInfoSupportedParameter'
+        supported_on:
+          description: |-
+            The APIs and index types this model works with.
+
+            - `standalone_inference`: The Inference API (`/embed`, `/rerank`).
+            - `integrated_index`: A legacy integrated index created with `create-for-model`.
+            - `document_index`: An `embed` or `sparse_embed` field in a document index schema.
+
+            Omitted when not set.
+          type: array
+          items:
+            x-enum:
+            - standalone_inference
+            - integrated_index
+            - document_index
+            type: string
+      required:
+      - model
+      - short_description
+      - type
+      - modalities
+      - max_sequence_length
+      - max_batch_size
+      - provider_name
+      - supported_parameters
+    ModelInfoList:
+      description: The list of available models.
+      type: object
+      properties:
+        models:
+          description: List of available models. Empty when no model matches the filters.
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelInfo'
+      required:
+      - models
+    ModelInfoMetric:
+      description: 'Possible values: `cosine`, `euclidean`, or `dotproduct`.'
+      x-enum:
+      - cosine
+      - euclidean
+      - dotproduct
+      type: string
+    ModelInfoSupportedMetrics:
+      description: The distance metrics supported by the model for similarity search. Present on embedding models.
+      type: array
+      items:
+        $ref: '#/components/schemas/ModelInfoMetric'
+    ModelInfoSupportedParameter:
+      description: Describes a parameter supported by the model, including parameter value constraints.
+      type: object
+      properties:
+        parameter:
+          example: input_type
+          description: The name of the parameter.
+          type: string
+        type:
+          example: one_of
+          description: |-
+            The parameter type e.g. 'one_of', 'numeric_range', or 'any'.
+
+            If the type is 'one_of', then 'allowed_values' will be set, and the value specified must be one of the allowed values. 'one_of' is only compatible with value_type 'string' or 'integer'.
+
+            If 'numeric_range', then 'min' and 'max' will be set, then the value specified must adhere to the value_type and must fall within the `[min, max]` range (inclusive).
+
+            If 'any' then any value is allowed, as long as it adheres to the value_type.
+
+            Clients should accept values not listed here.
+          x-enum:
+          - one_of
+          - numeric_range
+          - any
+          type: string
+        value_type:
+          example: string
+          description: 'The type of value the parameter accepts: ''string'', ''integer'', or ''boolean''. Clients should accept values not listed here.'
+          x-enum:
+          - string
+          - integer
+          - boolean
+          type: string
+        required:
+          example: true
+          description: Whether the parameter is required (true) or optional (false).
+          type: boolean
+        allowed_values:
+          description: The allowed parameter values when the type is 'one_of'. Each value is a string or an integer.
+          type: array
+          items: {}
+        min:
+          example: 1
+          description: The minimum allowed value (inclusive) when the type is 'numeric_range'.
+          type: number
+        max:
+          example: 1
+          description: The maximum allowed value (inclusive) when the type is 'numeric_range'.
+          type: number
+        default:
+          example: END
+          description: The default value for the parameter when a parameter is optional. A string, integer, number, or boolean.
+      required:
+      - parameter
+      - type
+      - value_type
+      - required
+    RankedDocument:
+      description: A ranked document with a relevance score and an index position.
+      type: object
+      properties:
+        index:
+          description: The index position of the document from the original request.
+          type: integer
+        score:
+          example: 0.5
+          description: The relevance of the document to the query, normalized between 0 and 1, with scores closer to 1 indicating higher relevance.
+          type: number
+        document:
+          $ref: '#/components/schemas/RerankResultDocument'
+      required:
+      - index
+      - score
+    RerankRequest:
+      type: object
+      properties:
+        model:
+          example: bge-reranker-v2-m3
+          description: The [model](https://docs.pinecone.io/guides/search/rerank-results#reranking-models) to use for reranking.
+          type: string
+        query:
+          example: What is the capital of France?
+          description: The query to rerank documents against.
+          type: string
+        top_n:
+          example: 5
+          description: The number of results to return sorted by relevance. Defaults to the number of inputs.
+          type: integer
+        return_documents:
+          example: true
+          description: Whether to return the documents in the response.
+          default: true
+          type: boolean
+        rank_fields:
+          description: |
+            The field(s) to consider for reranking. If not provided, the default is `["text"]`.
+
+            The number of fields supported is [model-specific](https://docs.pinecone.io/guides/search/rerank-results#reranking-models).
+          default:
+          - text
+          type: array
+          items:
+            type: string
+        documents:
+          description: The documents to rerank.
+          type: array
+          items:
+            $ref: '#/components/schemas/Document'
+        parameters:
+          example:
+            truncate: END
+          description: Additional model-specific parameters. Refer to the [model guide](https://docs.pinecone.io/guides/search/rerank-results#reranking-models) for available model parameters.
+          type: object
+          additionalProperties: true
+      required:
+      - model
+      - documents
+      - query
+    RerankResult:
+      description: The result of a reranking request.
+      type: object
+      properties:
+        model:
+          example: bge-reranker-v2-m3
+          description: The model used to rerank documents.
+          type: string
+        data:
+          description: The reranked documents.
+          type: array
+          items:
+            $ref: '#/components/schemas/RankedDocument'
+        usage:
+          description: Usage statistics for the model inference.
+          type: object
+          properties:
+            rerank_units:
+              example: 1
+              description: The number of rerank units consumed by this operation.
+              type: integer
+              format: int32
+              minimum: 0
+          required:
+          - rerank_units
+      required:
+      - model
+      - data
+      - usage
+    RerankResultDocument:
+      example:
+        id: '1'
+        text: Paris is the capital of France.
+        title: France
+        url: https://example.com
+      description: The document from the request, returned when `return_documents` is `true`. It carries the request document's keys, and its values can be of any JSON type. Some models remove control characters from the string values of `rank_fields` before ranking, and return those values without them.
+      type: object
+      additionalProperties: true
+    VectorType:
+      description: 'The kind of embedding: `dense` or `sparse`. Clients should accept values not listed here.'
+      x-enum:
+      - dense
+      - sparse
+      type: string
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: Api-Key
+      description: An API Key is required to call Pinecone APIs. Get yours from the [console](https://app.pinecone.io/).
+security:
+- ApiKeyAuth: []
+tags:
+- name: Inference
+  description: Model inference
+externalDocs:
+  description: More Pinecone.io API docs
+  url: https://docs.pinecone.io/introduction

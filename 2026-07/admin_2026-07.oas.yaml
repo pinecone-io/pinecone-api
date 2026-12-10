@@ -3349,6 +3349,8 @@ paths:
       summary: Create a cost usage export
       description: |
         Start an asynchronous export of an organization's cost usage data. Only one export can run at a time and only a limited number of exports can be triggered per hour. The generated file is kept for two days.
+
+        To see what the exported files look like, download the [sample CSV](https://docs.pinecone.io/admin/billing/cost-usage-export-sample.csv). For a walkthrough, see [Download a usage report](https://docs.pinecone.io/admin/billing/download-usage-report).
       operationId: create_cost_usage_export
       parameters:
       - in: header

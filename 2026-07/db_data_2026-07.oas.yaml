@@ -978,6 +978,8 @@ paths:
       description: |-
         Describe a namespace in a serverless index, including the total number of vectors in the namespace.
 
+        The response's `schema` is the namespace's metadata allowlist: the fields declared as filterable when the namespace was created, or inherited from the index's metadata schema. Only those fields are indexed, so filter only on fields listed in `schema`. When `schema` is omitted, metadata fields are indexed automatically from upserted documents. `schema` never includes the index's vector and full-text search fields. To get those, use [`describe_index`](https://docs.pinecone.io/reference/api/2026-07/control-plane/describe_index).
+
         For guidance and examples, see [Manage namespaces](https://docs.pinecone.io/guides/manage-data/manage-namespaces).
 
         **Note:** This operation is not supported for pod-based indexes.
@@ -1455,9 +1457,9 @@ paths:
       - Vector Operations
       summary: Upsert text (legacy Records API)
       description: |-
-        Upsert text into a namespace. Pinecone converts the text to vectors automatically using the hosted embedding model associated with the index.
+        This is the legacy Records API, for existing legacy integrated indexes. New projects should use the Documents API: [Create an index](https://docs.pinecone.io/reference/api/2026-07/control-plane/create_index), [Upsert documents](https://docs.pinecone.io/reference/api/2026-07/data-plane/upsert_documents) and [Search documents](https://docs.pinecone.io/reference/api/2026-07/data-plane/search_documents). To move an existing index, see [Move to the Documents API](https://docs.pinecone.io/guides/indexes/move-to-the-documents-api).
 
-        This operation is part of the legacy Records API, which legacy integrated indexes require. For new work, create a document index with a `string` field that uses integrated embedding (`embed` or `sparse_embed`), and write text with the Documents API's `upsert_documents` operation.
+        Upsert text into a namespace. Pinecone converts the text to vectors automatically using the hosted embedding model associated with the index.
 
         Upserting text is supported only for [legacy integrated indexes](https://docs.pinecone.io/guides/index-data/create-an-index#embedding-models); for any other index the request is rejected with `400`. It is not available on BYOC indexes.
 
@@ -1528,7 +1530,7 @@ paths:
       tags:
       - Vector Operations
       summary: Search with text (legacy Records API)
-      description: "Search a namespace with a query text, query vector, or record ID and return the most similar records, along with their similarity scores. Optionally, rerank the initial results based on their relevance to the query. \n\nThis operation is part of the legacy Records API, which legacy integrated indexes require. For new work, create a document index with a `string` field that uses integrated embedding (`embed` or `sparse_embed`), and search it with the Documents API's `search_documents` operation and an `embed` or `sparse_embed` scoring method.\n\nSearching with text (`inputs`) is supported only for [legacy integrated indexes](https://docs.pinecone.io/guides/index-data/indexing-overview#vector-embedding); for any other index a text query is rejected with `400`, and it is not available on BYOC indexes; reranking (`rerank`) is likewise unavailable on BYOC indexes. Searching with a query vector (`vector`) or a record ID (`id`) works on any index served by the vectors API.\n\nFor guidance and examples, see [Search](https://docs.pinecone.io/guides/search/search-overview)."
+      description: "This is the legacy Records API, for existing legacy integrated indexes. New projects should use the Documents API: [Create an index](https://docs.pinecone.io/reference/api/2026-07/control-plane/create_index), [Upsert documents](https://docs.pinecone.io/reference/api/2026-07/data-plane/upsert_documents) and [Search documents](https://docs.pinecone.io/reference/api/2026-07/data-plane/search_documents). To move an existing index, see [Move to the Documents API](https://docs.pinecone.io/guides/indexes/move-to-the-documents-api).\n\nSearch a namespace with a query text, query vector, or record ID and return the most similar records, along with their similarity scores. Optionally, rerank the initial results based on their relevance to the query. \n\nSearching with text (`inputs`) is supported only for [legacy integrated indexes](https://docs.pinecone.io/guides/index-data/indexing-overview#vector-embedding); for any other index a text query is rejected with `400`, and it is not available on BYOC indexes; reranking (`rerank`) is likewise unavailable on BYOC indexes. Searching with a query vector (`vector`) or a record ID (`id`) works on any index served by the vectors API.\n\nFor guidance and examples, see [Search](https://docs.pinecone.io/guides/search/search-overview)."
       operationId: searchRecordsNamespace
       parameters:
       - in: header
@@ -2582,6 +2584,16 @@ components:
     NamespaceDescription:
       description: A description of a namespace, including the name and record count.
       type: object
+      example:
+        name: example-namespace
+        record_count: '20000'
+        schema:
+          fields:
+            genre:
+              filterable: true
+            year:
+              filterable: true
+        size_bytes: '1048576'
       properties:
         name:
           example: example-namespace
@@ -2595,7 +2607,7 @@ components:
         schema:
           $ref: '#/components/schemas/MetadataSchema'
         indexed_fields:
-          description: A list of all indexed metatadata fields in the namespace
+          description: The metadata fields indexed automatically in a namespace without a `schema`, when Pinecone tracks them to enforce the limit on automatically indexed fields. Omitted for namespaces with a `schema`, and may be omitted otherwise.
           type: object
           properties:
             fields:

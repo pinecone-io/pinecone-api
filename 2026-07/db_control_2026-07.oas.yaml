@@ -1543,11 +1543,11 @@ paths:
                       message: Index example-index is a pod-based index. Only serverless indexes can be converted; migrate it to serverless first.
                     status: 400
                 byoc-source:
-                  summary: The source is a BYOC index
+                  summary: The source is in a BYOC environment that doesn't support conversion
                   value:
                     error:
                       code: INVALID_ARGUMENT
-                      message: Index example-index is in a BYOC environment. BYOC indexes cannot be converted.
+                      message: Index example-index is in a BYOC environment that doesn't support index conversion. Please contact us at https://support.pinecone.io
                     status: 400
                 schema-exists:
                   summary: The source already has a document schema
@@ -1700,11 +1700,9 @@ paths:
       - Manage Indexes
       summary: Create a legacy integrated index
       description: |-
-        Create a legacy integrated index. Legacy integrated indexes created via create-for-model require the legacy Records API.
+        This creates a legacy integrated index, which uses the legacy Records API. New projects should use the Documents API: [Create an index](https://docs.pinecone.io/reference/api/2026-07/control-plane/create_index), [Upsert documents](https://docs.pinecone.io/reference/api/2026-07/data-plane/upsert_documents) and [Search documents](https://docs.pinecone.io/reference/api/2026-07/data-plane/search_documents). To move an existing index, see [Move to the Documents API](https://docs.pinecone.io/guides/indexes/move-to-the-documents-api).
 
-        For new work, create a document index with [Create an index](https://docs.pinecone.io/reference/api/2026-07/control-plane/create_index), declaring `embed` or `sparse_embed` on a `string` field to enable integrated embedding on it, and read and write the index through the Documents API. Document indexes support integrated embedding alongside full-text search on the same field, and scoring with `score_by`.
-
-        With this type of index, you provide source text, and Pinecone uses a [hosted embedding model](https://docs.pinecone.io/guides/index-data/create-an-index#embedding-models) to convert the text automatically during [upsert](https://docs.pinecone.io/reference/api/2026-07/data-plane/upsert_records) and [search](https://docs.pinecone.io/reference/api/2026-07/data-plane/search_records).
+        With this type of index, you provide source text, and Pinecone uses a [hosted embedding model](https://docs.pinecone.io/guides/index-data/create-an-index#embedding-models) to convert the text automatically during [upsert (legacy)](https://docs.pinecone.io/reference/api/2026-07/data-plane/upsert_records) and [search (legacy)](https://docs.pinecone.io/reference/api/2026-07/data-plane/search_records).
 
         The response is this version's index model, with the embedding configuration surfaced as a `semantic_text` field in the index `schema`, named after the `field_map` text entry. Read and write the index through the legacy Records API.
 
