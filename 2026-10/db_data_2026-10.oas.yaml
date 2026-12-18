@@ -2026,6 +2026,31 @@ paths:
                       embed_total_tokens: 6
                       model_transfer_bytes: 183412
                       read_units: 1
+                fusion_include_scores:
+                  summary: A fused search with `fusion.include_scores`, returning each match's rank and score in every clause
+                  description: 'The response to a search whose `score_by` is a `text` clause then an `embed` clause, fused with `rank_constant: 60`, equal weights and `include_scores: true`. `doc-7` ranked first in both clauses, so its `_score` is `1/61 + 1/61`. `doc-2` ranked third by `text` and second by `embed`, so its `_score` is `1/63 + 1/62`. A clause that didn''t rank a match within its fusion window would have a `null` entry instead.'
+                  value:
+                    matches:
+                    - _clauses:
+                      - rank: 1
+                        score: 9.84
+                      - rank: 1
+                        score: 0.8912
+                      _id: doc-7
+                      _score: 0.0327868852
+                      title: Introduction to Machine Learning
+                    - _clauses:
+                      - rank: 3
+                        score: 6.12
+                      - rank: 2
+                        score: 0.8457
+                      _id: doc-2
+                      _score: 0.0320020481
+                      title: Neural Networks Explained
+                    namespace: my-namespace
+                    usage:
+                      embed_total_tokens: 6
+                      read_units: 2
           links:
             FetchMatchedDocument:
               description: Look up a document returned as a search match.
@@ -4292,7 +4317,7 @@ components:
           description: |-
             The scoring clauses used to rank documents.
 
-            One clause of any type is always valid. Without `fusion`, several clauses can be combined only when every clause is `text` or `query_string`, and their scores are summed into one ranking; a `dense_vector`, `sparse_vector`, `embed`, or `sparse_embed` clause combined with any other clause is rejected with `400`. With `fusion`, clauses of any types are ranked separately and their rankings are fused; `fusion` takes at least 2 clauses and, unless Pinecone Support has raised the limit for the index, at most 3.
+            One clause of any type is always valid. Without `fusion`, several clauses can be combined only when every clause is `text` or `query_string`, and their scores are summed into one ranking; a `dense_vector`, `sparse_vector`, `embed`, or `sparse_embed` clause combined with any other clause is rejected with `400`. With `fusion`, clauses of any types are ranked separately and their rankings are fused; `fusion` takes at least 2 clauses and, unless Pinecone Support has raised the limit for the index, at most 5 on an on-demand index or 10 on a dedicated (DRN) index.
           type: array
           items:
             $ref: '#/components/schemas/DocumentScoringMethod'
@@ -4336,7 +4361,7 @@ components:
       description: |-
         How a search combines the rankings of several `score_by` clauses. Each clause ranks documents on its own, and the fused ranking orders documents by the sum, over the clauses that returned them, of `weight / (rank_constant + rank)`, where `rank` is the document's 1-based position in that clause's ranking. A document's `_score` is that sum.
 
-        `fusion` needs at least 2 `score_by` clauses and, unless Pinecone Support has raised the limit for the index, at most 3; other counts are rejected with `400`.
+        `fusion` needs at least 2 `score_by` clauses and, unless Pinecone Support has raised the limit for the index, at most 5 on an on-demand index or 10 on a dedicated (DRN) index; other counts are rejected with `400`.
 
         Unknown properties are rejected with `400`. For optional properties (`rank_constant`, `window`, and `clauses`), `null` is treated as omission.
 
@@ -4383,6 +4408,11 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/DocumentSearchFusionClause'
+        include_scores:
+          example: true
+          description: Whether each match also returns `_clauses`, its rank and score in every `score_by` clause. Use it to see how each clause contributed to a match's fused `_score`. Defaults to `false`.
+          default: false
+          type: boolean
       required:
       - type
     DocumentSearchFusionClause:
@@ -4404,6 +4434,29 @@ components:
           format: int32
           minimum: 1
           maximum: 10000
+    DocumentSearchClauseScore:
+      nullable: true
+      example:
+        rank: 2
+        score: 7.61
+      description: A match's rank and score in one `score_by` clause of a fused search, returned in `_clauses` when `fusion.include_scores` is `true`. `null` when the clause did not rank the match within its fusion window.
+      type: object
+      properties:
+        rank:
+          example: 2
+          description: The match's 1-based position in this clause's ranking. This is the `rank` used to compute the fused `_score`.
+          type: integer
+          format: int32
+          minimum: 1
+        score:
+          nullable: true
+          example: 7.61
+          description: The match's score from this clause alone, such as a BM25 score or a vector similarity. `null` when the score is not a finite number.
+          type: number
+          format: float
+      required:
+      - rank
+      - score
     DocumentSearchUsage:
       example:
         egress_bytes: 1024
@@ -4463,6 +4516,19 @@ components:
           description: The similarity score of the matched document. In a search with `fusion`, the fused score described in `fusion`. `null` when the score is not a finite number, which can happen for dense vectors of very large magnitude.
           type: number
           format: float
+        _clauses:
+          example:
+          - rank: 2
+            score: 7.61
+          - rank: 5
+            score: 0.8457
+          description: |-
+            The match's rank and score in each `score_by` clause, one entry per clause, in `score_by` order. An entry is `null` when that clause did not rank the match within its fusion window.
+
+            Present only in a search with `fusion.include_scores` set to `true`.
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentSearchClauseScore'
       required:
       - _id
       - _score

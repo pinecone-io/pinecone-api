@@ -634,7 +634,7 @@ paths:
 
             For `read_capacity` with `mode: Dedicated`, `scaling` must be sent with its matching block (`manual` with `Manual`, `auto` with `Auto`), `shards` goes beside `scaling` rather than inside `manual`, and the `auto` bounds must satisfy `1 <= min_replicas < max_replicas`. A missing `dedicated.shards` on create, a missing `manual.replicas` or `auto` bound, or an unknown or misplaced key in `read_capacity`, `dedicated`, `manual` or `auto` is rejected with an error that names the field. A missing `node_type` or `scaling` on create, or a `node_type` or `scaling` value not listed, is also rejected.
 
-            A malformed `read_capacity` is rejected, and a `Dedicated` request from an organization not on a paid plan returns `400`, even when the request sends `scaling: Auto`. The replica autoscaling `403` applies only to a well-formed `Auto` request from a paid organization.
+            A malformed `read_capacity` is rejected, and a `Dedicated` request from an organization not on a paid plan returns `400`, whether it sends `scaling: Manual` or `scaling: Auto`.
 
             When the request can't be read or validated, the server returns `400` or `422`, and the body is an `ErrorResponse` or plain text.
           content:
@@ -886,13 +886,11 @@ paths:
                     status: 402
         '403':
           description: |-
-            Forbidden. Possible causes: the project's index quota is exhausted, a dedicated read node quota would be exceeded, or a well-formed `scaling: Auto` request comes from an organization on a paid plan that is not enabled for replica autoscaling.
+            Forbidden. Possible causes: the project's index quota is exhausted, or a dedicated read node quota would be exceeded.
 
             Dedicated read node quotas count an `Auto` index at its ceiling, `max_replicas` multiplied by `shards`, both for the index in the request and for other autoscaled indexes in the project.
 
-            Replica autoscaling is checked on any request that sends `scaling: Auto`.
-
-            A dedicated read node quota refusal has code `RESOURCE_EXHAUSTED` and reason `ALLOCATION_QUOTA_EXCEEDED`; the replica autoscaling refusal has code `FORBIDDEN` and reason `FEATURE_NOT_ENABLED`. Branch on `reason` to tell them apart.
+            A dedicated read node quota refusal has code `RESOURCE_EXHAUSTED` and reason `ALLOCATION_QUOTA_EXCEEDED`.
           content:
             application/json:
               schema:
@@ -930,16 +928,6 @@ paths:
                         requested: 104
                       message: Request failed. Index my-index would use 8 dedicated read nodes (shards 2 x replicas 4), bringing project 3f2c9a7e-1b4d-4e8a-9c6f-0d5e7a2b8c41 to 104, over its limit of 100. Autoscaled indexes count at max_replicas. Lower shards or replicas, lower another index's read nodes, or contact Pinecone Support (https://support.pinecone.io) to raise the limit.
                       reason: ALLOCATION_QUOTA_EXCEEDED
-                    status: 403
-                autoscaling-not-enabled:
-                  summary: Replica autoscaling not enabled for the organization
-                  value:
-                    error:
-                      code: FORBIDDEN
-                      details:
-                        feature: replica_autoscaling
-                      message: 'Replica autoscaling is not yet generally available. To use dedicated read capacity now, send ''scaling'': ''Manual'' with a ''manual'' block, for example ''scaling'': ''Manual'', ''manual'': {''replicas'': 1}. Contact https://support.pinecone.io if you believe you should have access to autoscaling.'
-                      reason: FEATURE_NOT_ENABLED
                     status: 403
         '404':
           description: 'The cloud or region doesn''t exist, or the CMEK key can''t be found: `cmek_id` names no key in the project, or `cmek_id` is omitted in a project that enforces CMEK and no active key is registered for the index''s region.'
@@ -1778,7 +1766,7 @@ paths:
         required: true
       responses:
         '200':
-          description: 'The configuration change was recorded and the updated index is returned. Changes that resize the index (replicas, shards, read capacity) are applied asynchronously; poll the index `status` to see when they take effect. A request whose `read_capacity` matches the configuration the index was last asked for, as `read_capacity.dedicated` reports it, returns `200` even while read capacity is `Scaling` or `Migrating`, subject to the other checks; for example, sending `scaling: Auto` still requires an organization enabled for replica autoscaling.'
+          description: The configuration change was recorded and the updated index is returned. Changes that resize the index (replicas, shards, read capacity) are applied asynchronously; poll the index `status` to see when they take effect. A request whose `read_capacity` matches the configuration the index was last asked for, as `read_capacity.dedicated` reports it, returns `200` even while read capacity is `Scaling` or `Migrating`, subject to the other checks.
           content:
             application/json:
               schema:
@@ -1789,7 +1777,7 @@ paths:
 
             For `read_capacity` with `mode: Dedicated`, `scaling` must be sent with its matching block (`manual` with `Manual`, `auto` with `Auto`), `shards` goes beside `scaling` rather than inside `manual`, and the `auto` bounds must satisfy `1 <= min_replicas < max_replicas`. A missing `dedicated.shards` on create, a missing `manual.replicas` or `auto` bound, or an unknown or misplaced key in `read_capacity`, `dedicated`, `manual` or `auto` is rejected with an error that names the field. A missing `node_type` or `scaling` on create, or a `node_type` or `scaling` value not listed, is also rejected.
 
-            A malformed `read_capacity` is rejected, and a `Dedicated` request from an organization not on a paid plan returns `400`, even when the request sends `scaling: Auto`. The replica autoscaling `403` applies only to a well-formed `Auto` request from a paid organization.
+            A malformed `read_capacity` is rejected, and a `Dedicated` request from an organization not on a paid plan returns `400`, whether it sends `scaling: Manual` or `scaling: Auto`.
 
             When the request can't be read or validated, the server returns `400` or `422`, and the body is an `ErrorResponse` or plain text.
           content:
@@ -2027,13 +2015,11 @@ paths:
                 $ref: '#/components/schemas/UnauthorizedMessage'
         '403':
           description: |-
-            Forbidden. Possible causes: the change would exceed a dedicated read node quota, a well-formed `scaling: Auto` request comes from an organization on a paid plan that is not enabled for replica autoscaling, or a change to a pod-based index would exceed the project's pod quota.
+            Forbidden. Possible causes: the change would exceed a dedicated read node quota, or a change to a pod-based index would exceed the project's pod quota.
 
             Dedicated read node quotas count an `Auto` index at its ceiling, `max_replicas` multiplied by `shards`, both for the index in the request and for other autoscaled indexes in the project.
 
-            Replica autoscaling is checked on any request that sends `scaling: Auto` with bounds other than the index's current ones, including one that only changes the bounds of an autoscaled index. Changing only `node_type` or `shards` of an autoscaled index, or resending its current bounds, is not checked.
-
-            A dedicated read node quota refusal has code `RESOURCE_EXHAUSTED` and reason `ALLOCATION_QUOTA_EXCEEDED`; the replica autoscaling refusal has code `FORBIDDEN` and reason `FEATURE_NOT_ENABLED`. Branch on `reason` to tell them apart.
+            A dedicated read node quota refusal has code `RESOURCE_EXHAUSTED` and reason `ALLOCATION_QUOTA_EXCEEDED`.
           content:
             application/json:
               schema:
@@ -2064,16 +2050,6 @@ paths:
                         requested: 104
                       message: Request failed. Index my-index would use 8 dedicated read nodes (shards 2 x replicas 4), bringing project 3f2c9a7e-1b4d-4e8a-9c6f-0d5e7a2b8c41 to 104, over its limit of 100. Autoscaled indexes count at max_replicas. Lower shards or replicas, lower another index's read nodes, or contact Pinecone Support (https://support.pinecone.io) to raise the limit.
                       reason: ALLOCATION_QUOTA_EXCEEDED
-                    status: 403
-                autoscaling-not-enabled:
-                  summary: Replica autoscaling not enabled for the organization
-                  value:
-                    error:
-                      code: FORBIDDEN
-                      details:
-                        feature: replica_autoscaling
-                      message: 'Replica autoscaling is not yet generally available. To use dedicated read capacity now, send ''scaling'': ''Manual'' with a ''manual'' block, for example ''scaling'': ''Manual'', ''manual'': {''replicas'': 1}. Contact https://support.pinecone.io if you believe you should have access to autoscaling.'
-                      reason: FEATURE_NOT_ENABLED
                     status: 403
                 pods-per-project-quota-exceeded:
                   summary: Pod quota exceeded (pod-based index)
@@ -3139,7 +3115,7 @@ paths:
           description: |-
             The request is invalid, or the index cannot be converted into the requested schema. The message names the problem and how to fix it. The examples below are common cases, not a complete list.
 
-            For `read_capacity` with `mode: Dedicated`, `scaling` must be sent with its matching block (`manual` with `Manual`, `auto` with `Auto`), `shards` goes beside `scaling` rather than inside `manual`, and the `auto` bounds must satisfy `1 <= min_replicas < max_replicas`. A missing `dedicated.shards`, `manual.replicas` or `auto` bound, or an unknown or misplaced key in `read_capacity`, `dedicated`, `manual` or `auto`, is rejected with an error that names the field. A missing `node_type` or `scaling`, or a `node_type` or `scaling` value not listed, is also rejected. A malformed `read_capacity` is rejected even when it sends `scaling: Auto`; the replica autoscaling `403` applies only to a well-formed `Auto` request.
+            For `read_capacity` with `mode: Dedicated`, `scaling` must be sent with its matching block (`manual` with `Manual`, `auto` with `Auto`), `shards` goes beside `scaling` rather than inside `manual`, and the `auto` bounds must satisfy `1 <= min_replicas < max_replicas`. A missing `dedicated.shards`, `manual.replicas` or `auto` bound, or an unknown or misplaced key in `read_capacity`, `dedicated`, `manual` or `auto`, is rejected with an error that names the field. A missing `node_type` or `scaling`, or a `node_type` or `scaling` value not listed, is also rejected. A malformed `read_capacity` is rejected even when it sends `scaling: Auto`.
 
             A missing source index (`404`) is reported before `read_capacity` is checked.
 
@@ -3386,9 +3362,9 @@ paths:
                     status: 402
         '403':
           description: |-
-            Forbidden. Possible causes: the API key lacks the permission to create indexes, the project's index quota is exhausted, a dedicated read node quota would be exceeded (an `Auto` target counts at `max_replicas` multiplied by `shards`), the organization is on the Starter or Builder plan, where index conversion isn't available, or `read_capacity` sends `scaling: Auto` and the organization is not enabled for replica autoscaling.
+            Forbidden. Possible causes: the API key lacks the permission to create indexes, the project's index quota is exhausted, a dedicated read node quota would be exceeded (an `Auto` target counts at `max_replicas` multiplied by `shards`), or the organization is on the Starter or Builder plan, where index conversion isn't available.
 
-            A dedicated read node quota refusal has code `RESOURCE_EXHAUSTED` and reason `ALLOCATION_QUOTA_EXCEEDED`; the replica autoscaling refusal has code `FORBIDDEN` and reason `FEATURE_NOT_ENABLED`. Branch on `reason` to tell them apart.
+            A dedicated read node quota refusal has code `RESOURCE_EXHAUSTED` and reason `ALLOCATION_QUOTA_EXCEEDED`.
           content:
             application/json:
               schema:
@@ -3440,16 +3416,6 @@ paths:
                     error:
                       code: PERMISSION_DENIED
                       message: 'Index conversion isn''t available on the Starter plan. Upgrade to Standard or Enterprise to convert indexes: https://app.pinecone.io/organizations/-/settings/billing/plans'
-                    status: 403
-                autoscaling-not-enabled:
-                  summary: Replica autoscaling not enabled for the organization
-                  value:
-                    error:
-                      code: FORBIDDEN
-                      details:
-                        feature: replica_autoscaling
-                      message: 'Replica autoscaling is not yet generally available. To use dedicated read capacity now, send ''scaling'': ''Manual'' with a ''manual'' block, for example ''scaling'': ''Manual'', ''manual'': {''replicas'': 1}. Contact https://support.pinecone.io if you believe you should have access to autoscaling.'
-                      reason: FEATURE_NOT_ENABLED
                     status: 403
         '404':
           description: Index not found.
@@ -3662,7 +3628,7 @@ paths:
           description: |-
             Bad request. The request body included invalid request parameters. The examples below are common cases, not a complete list.
 
-            For `read_capacity` with `mode: Dedicated`, `scaling` must be sent with its matching block (`manual` with `Manual`, `auto` with `Auto`), `shards` goes beside `scaling` rather than inside `manual`, and the `auto` bounds must satisfy `1 <= min_replicas < max_replicas`. A missing `dedicated.shards`, `manual.replicas` or `auto` bound, or an unknown or misplaced key in `read_capacity`, `dedicated`, `manual` or `auto`, is rejected with an error that names the field. A missing `node_type` or `scaling`, or a `node_type` or `scaling` value not listed, is also rejected. A malformed `read_capacity` is rejected even when it sends `scaling: Auto`; the replica autoscaling `403` applies only to a well-formed `Auto` request.
+            For `read_capacity` with `mode: Dedicated`, `scaling` must be sent with its matching block (`manual` with `Manual`, `auto` with `Auto`), `shards` goes beside `scaling` rather than inside `manual`, and the `auto` bounds must satisfy `1 <= min_replicas < max_replicas`. A missing `dedicated.shards`, `manual.replicas` or `auto` bound, or an unknown or misplaced key in `read_capacity`, `dedicated`, `manual` or `auto`, is rejected with an error that names the field. A missing `node_type` or `scaling`, or a `node_type` or `scaling` value not listed, is also rejected. A malformed `read_capacity` is rejected even when it sends `scaling: Auto`.
 
             When the request can't be read or validated, the server returns `400` or `422`, and the body is an `ErrorResponse` or plain text.
           content:
@@ -3865,13 +3831,11 @@ paths:
                     status: 402
         '403':
           description: |-
-            Forbidden. Possible causes: the project's index quota is exhausted, a dedicated read node quota would be exceeded, or a well-formed `scaling: Auto` request comes from an organization on a paid plan that is not enabled for replica autoscaling.
+            Forbidden. Possible causes: the project's index quota is exhausted, or a dedicated read node quota would be exceeded.
 
             Dedicated read node quotas count an `Auto` index at its ceiling, `max_replicas` multiplied by `shards`, both for the index in the request and for other autoscaled indexes in the project.
 
-            Replica autoscaling is checked on any request that sends `scaling: Auto`.
-
-            A dedicated read node quota refusal has code `RESOURCE_EXHAUSTED` and reason `ALLOCATION_QUOTA_EXCEEDED`; the replica autoscaling refusal has code `FORBIDDEN` and reason `FEATURE_NOT_ENABLED`. Branch on `reason` to tell them apart.
+            A dedicated read node quota refusal has code `RESOURCE_EXHAUSTED` and reason `ALLOCATION_QUOTA_EXCEEDED`.
           content:
             application/json:
               schema:
@@ -3909,16 +3873,6 @@ paths:
                         requested: 104
                       message: Request failed. Index my-index would use 8 dedicated read nodes (shards 2 x replicas 4), bringing project 3f2c9a7e-1b4d-4e8a-9c6f-0d5e7a2b8c41 to 104, over its limit of 100. Autoscaled indexes count at max_replicas. Lower shards or replicas, lower another index's read nodes, or contact Pinecone Support (https://support.pinecone.io) to raise the limit.
                       reason: ALLOCATION_QUOTA_EXCEEDED
-                    status: 403
-                autoscaling-not-enabled:
-                  summary: Replica autoscaling not enabled for the organization
-                  value:
-                    error:
-                      code: FORBIDDEN
-                      details:
-                        feature: replica_autoscaling
-                      message: 'Replica autoscaling is not yet generally available. To use dedicated read capacity now, send ''scaling'': ''Manual'' with a ''manual'' block, for example ''scaling'': ''Manual'', ''manual'': {''replicas'': 1}. Contact https://support.pinecone.io if you believe you should have access to autoscaling.'
-                      reason: FEATURE_NOT_ENABLED
                     status: 403
         '404':
           description: Unknown cloud or region when creating a serverless index.
@@ -4473,7 +4427,7 @@ paths:
           description: |-
             Bad request. The request body included invalid request parameters, or the requested `read_capacity` cannot hold the backup. The examples below are common cases, not a complete list.
 
-            For `read_capacity` with `mode: Dedicated`, `scaling` must be sent with its matching block (`manual` with `Manual`, `auto` with `Auto`), `shards` goes beside `scaling` rather than inside `manual`, and the `auto` bounds must satisfy `1 <= min_replicas < max_replicas`. A missing `dedicated.shards`, `manual.replicas` or `auto` bound, or an unknown or misplaced key in `read_capacity`, `dedicated`, `manual` or `auto`, is rejected with an error that names the field. A missing `node_type` or `scaling`, or a `node_type` or `scaling` value not listed, is also rejected. A malformed `read_capacity` is rejected even when it sends `scaling: Auto`; the replica autoscaling `403` applies only to a well-formed `Auto` request.
+            For `read_capacity` with `mode: Dedicated`, `scaling` must be sent with its matching block (`manual` with `Manual`, `auto` with `Auto`), `shards` goes beside `scaling` rather than inside `manual`, and the `auto` bounds must satisfy `1 <= min_replicas < max_replicas`. A missing `dedicated.shards`, `manual.replicas` or `auto` bound, or an unknown or misplaced key in `read_capacity`, `dedicated`, `manual` or `auto`, is rejected with an error that names the field. A missing `node_type` or `scaling`, or a `node_type` or `scaling` value not listed, is also rejected. A malformed `read_capacity` is rejected even when it sends `scaling: Auto`.
 
             A missing backup (`404`) or a backup that has not completed (`412`) is reported before `read_capacity` is checked.
 
@@ -4692,13 +4646,11 @@ paths:
                     status: 402
         '403':
           description: |-
-            Forbidden. Possible causes: the project's index quota is exhausted, a dedicated read node quota would be exceeded, or a well-formed `scaling: Auto` request comes from an organization on a paid plan that is not enabled for replica autoscaling.
+            Forbidden. Possible causes: the project's index quota is exhausted, or a dedicated read node quota would be exceeded.
 
             Dedicated read node quotas count an `Auto` index at its ceiling, `max_replicas` multiplied by `shards`, both for the index in the request and for other autoscaled indexes in the project.
 
-            Replica autoscaling is checked on any request that sends `scaling: Auto`.
-
-            A dedicated read node quota refusal has code `RESOURCE_EXHAUSTED` and reason `ALLOCATION_QUOTA_EXCEEDED`; the replica autoscaling refusal has code `FORBIDDEN` and reason `FEATURE_NOT_ENABLED`. Branch on `reason` to tell them apart.
+            A dedicated read node quota refusal has code `RESOURCE_EXHAUSTED` and reason `ALLOCATION_QUOTA_EXCEEDED`.
           content:
             application/json:
               schema:
@@ -4736,16 +4688,6 @@ paths:
                         requested: 104
                       message: Request failed. Index my-index would use 8 dedicated read nodes (shards 2 x replicas 4), bringing project 3f2c9a7e-1b4d-4e8a-9c6f-0d5e7a2b8c41 to 104, over its limit of 100. Autoscaled indexes count at max_replicas. Lower shards or replicas, lower another index's read nodes, or contact Pinecone Support (https://support.pinecone.io) to raise the limit.
                       reason: ALLOCATION_QUOTA_EXCEEDED
-                    status: 403
-                autoscaling-not-enabled:
-                  summary: Replica autoscaling not enabled for the organization
-                  value:
-                    error:
-                      code: FORBIDDEN
-                      details:
-                        feature: replica_autoscaling
-                      message: 'Replica autoscaling is not yet generally available. To use dedicated read capacity now, send ''scaling'': ''Manual'' with a ''manual'' block, for example ''scaling'': ''Manual'', ''manual'': {''replicas'': 1}. Contact https://support.pinecone.io if you believe you should have access to autoscaling.'
-                      reason: FEATURE_NOT_ENABLED
                     status: 403
         '404':
           description: The backup, or the cloud and region set in `deployment`, was not found.
@@ -7581,7 +7523,7 @@ components:
                 - `limit`: the quota's limit, in the unit `quota` counts.
                 - `requested`: the total `quota` would count once the request is applied, in the same unit as `limit`. For a per-project quota it includes the project's other indexes.
                 - `index`: the name of the index the request creates or changes.
-                - `feature`: the name of the feature the organization isn't entitled to, such as `replica_autoscaling`.
+                - `feature`: the name of the feature the organization isn't entitled to.
               type: object
           required:
           - code
@@ -8318,7 +8260,7 @@ components:
           description: |-
             The scaling strategy to use. Available options:
             - `Manual`: you set the number of replicas per shard in `manual`.
-            - `Auto`: Pinecone moves the number of replicas per shard between the bounds in `auto`. Your organization must be enabled for replica autoscaling; otherwise the request returns `403`.
+            - `Auto`: Pinecone moves the number of replicas per shard between the bounds in `auto`.
 
             Send `manual` with `Manual`, or `auto` with `Auto`. A missing block, or a block that does not match `scaling`, is rejected.
           x-enum:
@@ -8378,7 +8320,7 @@ components:
           minimum: 1
         scaling:
           example: Auto
-          description: 'The scaling strategy: `Manual` or `Auto`. Sending `Auto`, to turn autoscaling on or to change its bounds, requires an organization enabled for replica autoscaling; otherwise the request returns `403`.'
+          description: 'The scaling strategy: `Manual` or `Auto`.'
           x-enum:
           - Manual
           - Auto
