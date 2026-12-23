@@ -1815,20 +1815,7 @@ paths:
       tags:
       - Query
       summary: Run one KnowQL query turn
-      description: |-
-        Send `ask` and, on a new session, a `scope` of 1–10 contexts; continue an existing one with `session_id` or `previous_query_id`. Scoped search contexts must be curated, and a scope may not mix work and search contexts. Read the answer from `output[].content[].text`.
-
-        On a new session, `filter` pins a metadata filter that every turn runs under. Nexus ignores unknown request fields, so a misspelled `filter` starts an unfiltered session.
-
-        `stream` and `background` are mutually exclusive. `background: true` returns `202` with an `in_progress` query to poll. `stream: true` emits an SSE stream whose `event:` names are the event `type` (see `QueryEvent`), closed by a final `query` frame carrying the whole turn:
-
-        ``` id: 1 event: response.created data: {"type":"response.created","query_id":"qry_8b3d5f1a","session_id":"ses_4f9c1e2a"}
-
-        id: 2 event: response.output_text.delta data: {"type":"response.output_text.delta","query_id":"qry_8b3d5f1a","delta":"Revenue grew 12%..."}
-
-        id: 3 event: response.completed data: {"type":"response.completed","query_id":"qry_8b3d5f1a"}
-
-        event: query data: {"id":"qry_8b3d5f1a","object":"query","status":"completed","output":[...]} ```
+      description: Run one turn of a KnowQL query. Start a session with `ask` and `scope`, or continue one with `session_id` or `previous_query_id`. Read the answer from `output[].content[].text`.
       operationId: query
       parameters:
       - in: header
@@ -5907,7 +5894,7 @@ components:
             type: string
         filter:
           description: |-
-            Metadata filter for a NEW session, which then reads only documents whose metadata matches, in every scoped context. Pinned for the session's life: later turns may omit it or resend the same filter, and any other value is refused. Needs the `search` or `search_rag` workflow.
+            Metadata filter for a NEW session, which then reads only documents whose metadata matches, in every scoped context. Pinned for the session's life: later turns may omit it or resend the same filter, and any other value is refused. Needs the `search` or `search_rag` workflow. Nexus ignores unknown request fields, so a misspelled `filter` starts an unfiltered session.
 
             Each key is a field mapped to operators, all of which must hold: `$eq` and `$ne` take a string, number or boolean, `$gt`, `$gte`, `$lt` and `$lte` a number, `$in` and `$nin` a non-empty list of up to 10,000 values, all strings or all numbers, and `$exists` a boolean. `$and`, `$or` and `$not` combine filters. Comparisons are type-strict. On a list field, `$eq` and `$in` match any value and `$ne` and `$nin` none. A missing field fails `$eq`, `$in` and the ranges and passes `$ne`, `$nin` and `$exists: false`. At most 102,400 bytes.
           type: object
@@ -6039,7 +6026,25 @@ components:
             type: string
       - $ref: '#/components/schemas/QueryStep'
     QueryStream:
-      description: 'Each progress frame carries an `id:` (the sequence number — send it back as `Last-Event-ID` to resume), an `event:` name equal to the QueryEvent `type`, and that event as its JSON `data:`. A final `event: query` frame closes the stream with the full Query document and no `id:`.'
+      description: |-
+        Each progress frame carries an `id:` (the sequence number — send it back as `Last-Event-ID` to resume), an `event:` name equal to the QueryEvent `type`, and that event as its JSON `data:`. A final `event: query` frame closes the stream with the full Query document and no `id:`.
+
+        ```
+        id: 1
+        event: response.created
+        data: {"type":"response.created","query_id":"qry_8b3d5f1a","session_id":"ses_4f9c1e2a"}
+
+        id: 2
+        event: response.output_text.delta
+        data: {"type":"response.output_text.delta","query_id":"qry_8b3d5f1a","delta":"Revenue grew 12%..."}
+
+        id: 3
+        event: response.completed
+        data: {"type":"response.completed","query_id":"qry_8b3d5f1a"}
+
+        event: query
+        data: {"id":"qry_8b3d5f1a","object":"query","status":"completed","output":[...]}
+        ```
       oneOf:
       - $ref: '#/components/schemas/QueryEvent'
       - $ref: '#/components/schemas/Query'

@@ -6425,7 +6425,7 @@ components:
       required:
       - incompatible_data
     BackupModel:
-      description: The BackupModel describes the configuration and status of a Pinecone backup.
+      description: The BackupModel describes the configuration and status of a Pinecone backup. When `status` is `Scheduled`, `scheduled_execution_at` is set to the planned run time.
       type: object
       properties:
         backup_id:
@@ -6457,12 +6457,18 @@ components:
           type: string
         status:
           example: Ready
-          description: Current status of the backup.
+          description: Current status of the backup. `Scheduled` means a backup schedule has queued the backup and it has not started yet; it begins at `scheduled_execution_at`.
           x-enum:
+          - Scheduled
           - Initializing
           - Ready
           - InitializationFailed
           type: string
+        scheduled_execution_at:
+          example: 2026-04-04T06:00:00+00:00
+          description: Present when `status` is `Scheduled`. RFC 3339 timestamp when the backup is planned to run.
+          type: string
+          format: date-time
         cloud:
           example: aws
           description: Cloud provider where the backup is stored.

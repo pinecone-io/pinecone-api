@@ -1859,7 +1859,7 @@ paths:
 
         Returns the top-k most similar documents along with their scores and requested fields.
 
-        To combine clauses of different types, such as a `text` clause and an `embed` clause, set `fusion` to fuse their rankings. A valid fused search returns `412` where rank fusion is disabled. Request validation can return `400` before the availability check.
+        To combine clauses of different types, such as a `text` clause and an `embed` clause, set `fusion` to fuse their rankings.
       operationId: searchDocuments
       parameters:
       - in: header
@@ -2084,20 +2084,6 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/UnauthorizedMessage'
-        '412':
-          description: A valid fused search was sent to an index where rank fusion is disabled. Request validation can return `400` before the availability check. To retry, remove `fusion` and search with one `score_by` clause. To retry with several clauses, keep only `text` or `query_string` clauses and remove `fusion` and all clause aliases.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              examples:
-                fusion-not-enabled:
-                  summary: Rank fusion is not enabled.
-                  value:
-                    error:
-                      code: FAILED_PRECONDITION
-                      message: Rank fusion ('fusion' in a document search) is not enabled for this index yet. Remove 'fusion' and search with a single 'score_by' clause, or with only 'text' and 'query_string' clauses.
-                    status: 412
         '429':
           description: 'Too many requests, a usage limit was hit, or, on an index with a `media` field, Pinecone is busy with other large requests; retry that one after the number of seconds in the `Retry-After` header. On API version 2026-10 and later, embedding limits set `reason`: retry `RATE_LIMIT_EXCEEDED` after backing off; `MONTHLY_LIMIT_EXCEEDED` keeps failing until the limit resets or the plan changes. Other 429s may not set `reason`, so act on `code`. A 429 from request rate limiting in front of the service has a plain-text body.'
           content:
@@ -4364,8 +4350,6 @@ components:
         `fusion` needs at least 2 `score_by` clauses and, unless Pinecone Support has raised the limit for the index, at most 5 on an on-demand index or 10 on a dedicated (DRN) index; other counts are rejected with `400`.
 
         Unknown properties are rejected with `400`. For optional properties (`rank_constant`, `window`, and `clauses`), `null` is treated as omission.
-
-        A valid fused search returns `412` where rank fusion is disabled. Request validation can return `400` before the availability check. When retrying with several `text` or `query_string` clauses, remove `fusion` and all clause aliases.
       type: object
       properties:
         type:
